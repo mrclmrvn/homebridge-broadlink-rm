@@ -101,7 +101,30 @@ function fixture(t, type, options = {}) {
   const instance = createAccessoryInstance(platform, accessory);
   t.after(() => instance.dispose());
   const service = accessory.services.find(service => service.UUID !== S.AccessoryInformation.UUID);
-  const control = name => service.getCharacteristic(C[name]);
+  const heaterCooler = type === 'air-conditioner' && (config.coolOnly || config.heatOnly);
+  const control = name => {
+    if (!heaterCooler) return service.getCharacteristic(C[name]);
+    const heatOnly = Boolean(config.heatOnly);
+    if (name === 'TargetTemperature') return service.getCharacteristic(heatOnly ? C.HeatingThresholdTemperature : C.CoolingThresholdTemperature);
+    if (name === 'TargetHeatingCoolingState') {
+      const characteristic = service.getCharacteristic(C.Active);
+      const mode = heatOnly ? C.TargetHeatingCoolingState.HEAT : C.TargetHeatingCoolingState.COOL;
+      return {
+        props: { ...characteristic.props, minValue: 0, maxValue: mode, validValues: [0, mode] },
+        get: () => characteristic.get() === C.Active.ACTIVE ? mode : C.TargetHeatingCoolingState.OFF,
+        set: value => {
+          if (value !== C.TargetHeatingCoolingState.OFF && value !== mode) return Promise.reject(new Error('Unsupported mode'));
+          return Promise.resolve().then(() => characteristic.set(value === 0 ? C.Active.INACTIVE : C.Active.ACTIVE));
+        },
+      };
+    }
+    if (name === 'CurrentHeatingCoolingState') {
+      const characteristic = service.getCharacteristic(C.CurrentHeaterCoolerState);
+      return { get: () => characteristic.get() === C.CurrentHeaterCoolerState.INACTIVE
+        ? C.CurrentHeatingCoolingState.OFF : heatOnly ? C.CurrentHeatingCoolingState.HEAT : C.CurrentHeatingCoolingState.COOL };
+    }
+    return service.getCharacteristic(C[name]);
+  };
   return { instance, platform, accessory, config, sent, device, readings, clock, errors, C, S, Accessory,
     control, get: name => control(name).get(), set: (name, value) => control(name).set(value) };
 }

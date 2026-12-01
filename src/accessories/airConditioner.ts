@@ -23,6 +23,8 @@ export class AirConditionerAccessory extends TimedAccessory {
   private minTemperature: number;
   private maxTemperature: number;
   private readonly allowedModes: number[];
+  private readonly heaterCoolerService: boolean;
+  private readonly targetTemperatureCharacteristic: any;
   private lastMode: number;
   private readonly autoHeat?: number;
   private readonly autoCool?: number;
@@ -58,6 +60,7 @@ export class AirConditionerAccessory extends TimedAccessory {
     this.seconds(this.config.modeChangeDelay, 0.25);
     if (this.config.heatOnly && this.config.coolOnly) throw new Error('Choose heatOnly or coolOnly');
     this.allowedModes = this.config.heatOnly ? [0, 1] : this.config.coolOnly ? [0, 2] : [0, 1, 2];
+    this.heaterCoolerService = Boolean(this.config.coolOnly || this.config.heatOnly);
     const data = this.config.data || {};
     const hasDeviceAuto = data.auto !== undefined || Object.keys(data).some(key => /^auto-?\d/.test(key)
       || /^temperature/.test(key) && data[key]?.['pseudo-mode'] === 'auto');
@@ -111,41 +114,56 @@ export class AirConditionerAccessory extends TimedAccessory {
     this.source = new SensorSource(this.config, () => this.getDevice());
     this.pollInterval = this.seconds(this.config.sensorPollInterval ?? this.config.temperatureUpdateFrequency, 60);
 
-    // Use Thermostat service
-    this.service =
-      this.accessory.getService(this.platform.Service.Thermostat) ||
-      this.accessory.addService(this.platform.Service.Thermostat, this.name);
+    const C = this.platform.Characteristic;
+    if (this.heaterCoolerService) {
+      // Fixed-mode ACs use HeaterCooler so Home can toggle Active independently
+      // while the Target mode remains only Heat or Cool.
+      const oldThermostat = this.accessory.getService(this.platform.Service.Thermostat);
+      if (oldThermostat) this.accessory.removeService(oldThermostat);
+      this.service = this.accessory.getService(this.platform.Service.HeaterCooler)
+        || this.accessory.addService(this.platform.Service.HeaterCooler, this.name);
+      const mode = this.config.heatOnly ? C.TargetHeaterCoolerState.HEAT : C.TargetHeaterCoolerState.COOL;
+      this.service.getCharacteristic(C.Active).onGet(() => this.targetHeatingCoolingState === 0 ? 0 : 1)
+        .onSet(value => this.serialize(async () => {
+          const active = Number(value);
+          if (active !== 0 && active !== 1) throw new Error('Invalid HeaterCooler active state');
+          await this.setTargetHeatingCoolingState(active ? this.lastMode : 0);
+          this.manualOverride();
+          this.deferDisplay();
+        }));
+      this.service.getCharacteristic(C.CurrentHeaterCoolerState).onGet(() => this.targetHeatingCoolingState === 0
+        ? C.CurrentHeaterCoolerState.INACTIVE
+        : this.config.heatOnly ? C.CurrentHeaterCoolerState.HEATING : C.CurrentHeaterCoolerState.COOLING);
+      this.service.getCharacteristic(C.TargetHeaterCoolerState).updateValue(mode).setProps({ validValues: [mode] })
+        .onGet(() => mode)
+        .onSet(value => {
+          if (Number(value) !== mode) throw new Error('Unsupported HeaterCooler mode');
+          return undefined;
+        });
+      this.targetTemperatureCharacteristic = this.config.heatOnly ? C.HeatingThresholdTemperature : C.CoolingThresholdTemperature;
+      const unusedThreshold = this.config.heatOnly ? C.CoolingThresholdTemperature : C.HeatingThresholdTemperature;
+      if (this.service.testCharacteristic(unusedThreshold)) this.service.removeCharacteristic(this.service.getCharacteristic(unusedThreshold));
+    } else {
+      const oldHeaterCooler = this.accessory.getService(this.platform.Service.HeaterCooler);
+      if (oldHeaterCooler) this.accessory.removeService(oldHeaterCooler);
+      this.service = this.accessory.getService(this.platform.Service.Thermostat)
+        || this.accessory.addService(this.platform.Service.Thermostat, this.name);
+      this.service.getCharacteristic(C.CurrentHeatingCoolingState).onGet(this.getCurrentHeatingCoolingState.bind(this));
+      const targetStateChar = this.service.getCharacteristic(C.TargetHeatingCoolingState)
+        .onGet(this.getTargetHeatingCoolingState.bind(this))
+        .onSet(value => {
+          this.log.info?.(`[${this.name}] HomeKit mode request: ${this.modeLabel(Number(value))}`);
+          return this.serialize(async () => { await this.setTargetHeatingCoolingState(value); this.manualOverride(); this.deferDisplay(); });
+        });
+      const advertisedModes = this.config.replaceAutoMode
+        ? [...new Set([...this.allowedModes, 3])].sort((a, b) => a - b) : this.allowedModes;
+      targetStateChar.setProps({ minValue: Math.min(...advertisedModes), maxValue: Math.max(...advertisedModes), validValues: advertisedModes });
+      this.targetTemperatureCharacteristic = C.TargetTemperature;
+    }
 
-    // Current Heating Cooling State
-    this.service
-      .getCharacteristic(this.platform.Characteristic.CurrentHeatingCoolingState)
-      .onGet(this.getCurrentHeatingCoolingState.bind(this));
-
-    // Target Heating Cooling State
-    const targetStateChar = this.service
-      .getCharacteristic(this.platform.Characteristic.TargetHeatingCoolingState)
-      .onGet(this.getTargetHeatingCoolingState.bind(this))
-      .onSet(value => {
-        this.log.info?.(`[${this.name}] HomeKit mode request: ${this.modeLabel(Number(value))}`);
-        return this.serialize(async () => { await this.setTargetHeatingCoolingState(value); this.manualOverride(); this.deferDisplay(); });
-      });
-
-    const advertisedModes = !this.config.coolOnly && this.config.replaceAutoMode
-      ? [...new Set([...this.allowedModes, 3])] : this.allowedModes;
-    // Keep numeric bounds aligned with the advertised modes. Leaving the HAP
-    // default maximum of Auto (3) advertises an unsupported upper bound for
-    // fixed-mode ACs, even when validValues excludes Auto.
-    targetStateChar.setProps({ minValue: Math.min(...advertisedModes), maxValue: Math.max(...advertisedModes), validValues: advertisedModes });
-
-    // Target Temperature
-    this.service
-      .getCharacteristic(this.platform.Characteristic.TargetTemperature)
+    this.service.getCharacteristic(this.targetTemperatureCharacteristic)
       .updateValue(this.targetTemperature)
-      .setProps({
-        minValue: this.minTemperature,
-        maxValue: this.maxTemperature,
-        minStep: this.config.tempStepSize ?? 1,
-      })
+      .setProps({ minValue: this.minTemperature, maxValue: this.maxTemperature, minStep: this.config.tempStepSize ?? 1 })
       .onGet(this.getTargetTemperature.bind(this))
       .onSet(value => {
         this.log.info?.(`[${this.name}] HomeKit target temperature request: ${value} C`);
@@ -170,14 +188,8 @@ export class AirConditionerAccessory extends TimedAccessory {
 
     // Initial values
     this.publishActivity();
-    this.service.updateCharacteristic(
-      this.platform.Characteristic.TargetHeatingCoolingState,
-      this.targetHeatingCoolingState,
-    );
-    this.service.updateCharacteristic(
-      this.platform.Characteristic.TargetTemperature,
-      this.targetTemperature,
-    );
+    this.publishModeAndPower();
+    this.service.updateCharacteristic(this.targetTemperatureCharacteristic, this.targetTemperature);
     this.service.updateCharacteristic(
       this.platform.Characteristic.CurrentTemperature,
       new Error('Waiting for a sensor reading'),
@@ -211,8 +223,8 @@ export class AirConditionerAccessory extends TimedAccessory {
   private deferDisplay(): void {
     // HAP caches the incoming write after onSet resolves; publish normalized values afterward.
     this.schedule('state-ui', 0, async () => {
-      this.service.updateCharacteristic(this.platform.Characteristic.TargetHeatingCoolingState, this.targetHeatingCoolingState);
-      this.service.updateCharacteristic(this.platform.Characteristic.TargetTemperature, this.targetTemperature);
+      this.publishModeAndPower();
+      this.service.updateCharacteristic(this.targetTemperatureCharacteristic, this.targetTemperature);
     });
   }
 
@@ -267,14 +279,32 @@ export class AirConditionerAccessory extends TimedAccessory {
     this.currentHeatingCoolingState = state === 3 ? undefined : state;
     if (state === 0 || state === 3) this.ambientOwned = false;
     if (state) this.lastMode = state;
-    this.service.updateCharacteristic(this.platform.Characteristic.TargetHeatingCoolingState, state);
+    this.publishModeAndPower();
     this.publishActivity();
   }
 
   private publishActivity(): void {
+    if (this.heaterCoolerService) {
+      const C = this.platform.Characteristic;
+      const state = this.targetHeatingCoolingState === 0 ? C.CurrentHeaterCoolerState.INACTIVE
+        : this.config.heatOnly ? C.CurrentHeaterCoolerState.HEATING : C.CurrentHeaterCoolerState.COOLING;
+      this.service.updateCharacteristic(C.CurrentHeaterCoolerState, state);
+      return;
+    }
     const type = this.platform.Characteristic.CurrentHeatingCoolingState;
     if (this.currentHeatingCoolingState === undefined) this.service.updateCharacteristic(type, new Error('Device Auto activity is unavailable'));
     else this.service.updateCharacteristic(type, this.currentHeatingCoolingState);
+  }
+
+  private publishModeAndPower(): void {
+    const C = this.platform.Characteristic;
+    if (this.heaterCoolerService) {
+      const mode = this.config.heatOnly ? C.TargetHeaterCoolerState.HEAT : C.TargetHeaterCoolerState.COOL;
+      this.service.updateCharacteristic(C.Active, this.targetHeatingCoolingState === 0 ? 0 : 1);
+      this.service.updateCharacteristic(C.TargetHeaterCoolerState, mode);
+    } else {
+      this.service.updateCharacteristic(C.TargetHeatingCoolingState, this.targetHeatingCoolingState);
+    }
   }
 
   private armPowerTimer(): void {
@@ -309,7 +339,7 @@ export class AirConditionerAccessory extends TimedAccessory {
     this.cancelTimer('state-feedback');
     this.commitMode(mode === 'heat' ? 1 : mode === 'cool' ? 2 : mode === 'auto' ? 3 : state);
     this.targetTemperature = temp;
-    this.service.updateCharacteristic(this.platform.Characteristic.TargetTemperature, temp);
+    this.service.updateCharacteristic(this.targetTemperatureCharacteristic, temp);
     this.saveState();
   }
 
@@ -342,7 +372,7 @@ export class AirConditionerAccessory extends TimedAccessory {
       this.armPowerTimer();
     } else {
       this.targetTemperature = temp;
-      this.service.updateCharacteristic(this.platform.Characteristic.TargetTemperature, temp);
+      this.service.updateCharacteristic(this.targetTemperatureCharacteristic, temp);
       this.saveState();
       this.log.info?.(`[${this.name}] Saved target ${temp} C while Off; no command sent.`);
     }

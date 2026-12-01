@@ -151,7 +151,9 @@ sequences are supported at command leaves across controllers; see
 }
 ```
 
-This creates a Thermostat, not HeaterCooler. `airconditioner` is also accepted.
+This creates a HeaterCooler service when `coolOnly` or `heatOnly` is enabled,
+and a Thermostat service when both modes are available. `airconditioner` is
+also accepted.
 Target temperatures use `tempStepSize` (default 1°C), rounded relative to the
 configured minimum, and matching keys such as `temperature24` or
 `temperature24.5`. Mode-prefixed `heatXX` / `coolXX` take precedence over generic
