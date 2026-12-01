@@ -3,9 +3,10 @@ const assert = require('node:assert/strict');
 const { selectTemperatureCode } = require('../../dist/helpers/thermostatCodes');
 const { createAccessoryInstance } = require('../../dist/accessories');
 const { fixture } = require('./helpers/timedFixture');
+const { getACService } = require('./helpers/acClimateService');
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
-test('cool-only Thermostat rejects client Heat writes and resumes Cool at the remembered temperature', async t => {
+test('cool-only HeaterCooler rejects Heat mode and its Active control resumes Cool at the remembered temperature', async t => {
   const hap = require('./helpers/homebridgeRuntime').hap;
   const accessory = new hap.Accessory('AC', hap.uuid.generate('cool-only-tile-write'));
   accessory.context = { config: { name: 'AC', type: 'air-conditioner', coolOnly: true,
@@ -18,7 +19,7 @@ test('cool-only Thermostat rejects client Heat writes and resumes Cool at the re
     log: { info() {}, debug() {}, warn() {}, error() {} }, updateAccessoryContext() {},
     deviceManager: { getDevice: () => ({ async sendData(code) { sent.push(code); } }) } };
   const controller = createAccessoryInstance(platform, accessory); t.after(() => controller.dispose());
-  const service = accessory.getService(hap.Service.Thermostat);
+  const service = getACService(accessory, hap);
   const mode = service.getCharacteristic(hap.Characteristic.TargetHeatingCoolingState);
   const temperature = service.getCharacteristic(hap.Characteristic.TargetTemperature);
   assert.deepEqual(mode.props.validValues, [0, 2]);
@@ -58,7 +59,7 @@ test('Heat remains a real Heat request for heat-only and combined-mode ACs', asy
   });
 });
 
-test('Thermostat advertises bounds matching supported modes and accepts a real client Cool write', async t => {
+test('AC mode controls expose only the configured fixed mode', async t => {
   const hap = require('./helpers/homebridgeRuntime').hap;
   const cases = [
     [{ coolOnly: true }, [0, 2], 2],
@@ -77,18 +78,19 @@ test('Thermostat advertises bounds matching supported modes and accepts a real c
       log: { info: message => logs.push(message), debug() {}, warn() {}, error() {} }, updateAccessoryContext() {},
       deviceManager: { getDevice: () => ({ async sendData(code) { sent.push(code); } }) } };
     const controller = createAccessoryInstance(platform, accessory); t.after(() => controller.dispose());
-    const mode = accessory.getService(hap.Service.Thermostat).getCharacteristic(hap.Characteristic.TargetHeatingCoolingState);
-    assert.deepEqual(mode.props.validValues, modes);
-    assert.equal(mode.props.minValue, 0);
-    assert.equal(mode.props.maxValue, maximum);
-    if (options.coolOnly) {
-      // A client write is validated before onSet, unlike Homebridge's setValue.
-      await assert.rejects(mode.handleSetRequest(3, {}), error => error === hap.HAPStatus.INVALID_VALUE_IN_REQUEST);
-      assert.deepEqual(logs, []);
-      assert.deepEqual(sent, []);
-      await mode.handleSetRequest(2, {});
-      assert.deepEqual(sent, ['on', 'cool24']);
-      assert.equal(await mode.handleGetRequest(), 2);
+    if (options.coolOnly || options.heatOnly) {
+      const service = accessory.getService(hap.Service.HeaterCooler);
+      assert.ok(service);
+      const mode = service.getCharacteristic(hap.Characteristic.TargetHeaterCoolerState);
+      assert.deepEqual(mode.props.validValues, [options.heatOnly ? 1 : 2]);
+      const active = service.getCharacteristic(hap.Characteristic.Active);
+      assert.deepEqual(active.props.validValues, [0, 1]);
+      assert.equal(await mode.handleGetRequest(), options.heatOnly ? 1 : 2);
+    } else {
+      const mode = accessory.getService(hap.Service.Thermostat).getCharacteristic(hap.Characteristic.TargetHeatingCoolingState);
+      assert.deepEqual(mode.props.validValues, modes);
+      assert.equal(mode.props.minValue, 0);
+      assert.equal(mode.props.maxValue, maximum);
     }
   }
 });

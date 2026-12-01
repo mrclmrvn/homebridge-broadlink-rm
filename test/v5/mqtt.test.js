@@ -199,7 +199,7 @@ test('MQTT updates HeaterCooler and AC/Thermostat without a native RM sensor', a
   const { createAccessoryInstance } = require('../../dist/accessories');
   const ac = createAccessoryInstance(f.platform, f.accessory);
   t.after(() => ac.dispose());
-  const thermostat = f.accessory.getService(f.S.Thermostat);
+  const thermostat = f.accessory.getService(f.S.HeaterCooler);
   assert.ok(thermostat.getCharacteristic(f.C.CurrentTemperature).value instanceof Error);
   next.up(); next.message('room', '{"temperature":25,"humidity":54}'); await f.clock.tick(0);
   assert.equal(thermostat.getCharacteristic(f.C.CurrentTemperature).value, 25);

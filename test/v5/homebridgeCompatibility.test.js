@@ -2,6 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { hap, homebridge, createHomebridgeAPI } = require('./helpers/homebridgeRuntime');
 const { BroadlinkRMPlatform } = require('../../dist/platform');
+const { getACService } = require('./helpers/acClimateService');
 
 test('the selected Homebridge API provides the same HAP classes used by the tests', () => {
   const api = createHomebridgeAPI();
@@ -44,7 +45,7 @@ test('real Homebridge registration, external TV publication and serialized targe
   assert.equal(first.calls.external.length, 1);
   assert.ok(first.calls.external[0] instanceof first.api.platformAccessory);
   const ac = first.calls.registered.find(accessory => accessory.displayName === 'AC');
-  await ac.getService(hap.Service.Thermostat).getCharacteristic(hap.Characteristic.TargetTemperature).handleSetRequest(18);
+  await getACService(ac, hap).getCharacteristic(hap.Characteristic.TargetTemperature).handleSetRequest(18);
   assert.equal(first.calls.updated.at(-1), ac);
   const serialized = JSON.parse(JSON.stringify(first.api.platformAccessory.serialize(ac)));
   assert.equal(serialized.context.broadlinkRMState.targetTemperature, 18);
@@ -59,7 +60,7 @@ test('real Homebridge registration, external TV publication and serialized targe
   assert.equal(second.calls.external.length, 1);
   assert.equal(second.calls.external[0].UUID, first.calls.external[0].UUID);
   assert.equal(second.calls.external[0].category, hap.Categories.TELEVISION);
-  const thermostat = cached.getService(hap.Service.Thermostat);
+  const thermostat = getACService(cached, hap);
   assert.equal(await thermostat.getCharacteristic(hap.Characteristic.TargetTemperature).handleGetRequest(), 18);
   assert.equal(await thermostat.getCharacteristic(hap.Characteristic.TargetHeatingCoolingState).handleGetRequest(), 0);
   assert.deepEqual(warnings, []);
