@@ -19,7 +19,7 @@ bytes and must not be used to operate appliances.
 | --- | --- |
 | Two static hosts with `isRM4: true` | Supported; accessories can select them by IP or MAC. Exact model/device IDs still need discovery or explicit `devType` |
 | Explicit `learn-code` accessory | Supported; construction is covered here and learning behavior has separate mocked tests |
-| Two `air-conditioner` accessories with `coolOnly: true` | Thermostat services expose Off/Cool |
+| Two `air-conditioner` accessories with `coolOnly: true` | HeaterCooler services expose Active Off/On with Cool as the only target mode |
 | `defaultCoolTemperature: 25`, bounds 16–30, step 1 | Initial/fallback target 25°C; valid saved targets are restored from the Homebridge cache |
 | All `temperature16` through `temperature30` entries | Each nested data string is selected and routed to its configured host in tests |
 | `{ "pseudo-mode": "cool", "data": "..." }` | The data wrapper works. Heat/cool mode metadata is interpreted after successful sends; cool is consistent with these units |

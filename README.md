@@ -127,10 +127,11 @@ or the configured startup default when no saved target exists. Keep
 `turnOnWhenOff: true` and `data.on` if the appliance needs an explicit power-on
 code before its temperature command.
 
-With `coolOnly: true`, the Thermostat advertises only Off and Cool. Older
-releases accepted Heat as a Cool alias for some Apple Home tile writes.
-Clients that still send Heat will have that request rejected. If tapping
-the tile opens details, select Off or Cool in the detail screen.
+With `coolOnly: true` or `heatOnly: true`, the accessory uses HomeKit's
+HeaterCooler service. Its Active control handles Off/On, while its target mode
+is restricted to the configured Heat or Cool mode. This lets Apple Home use a
+power toggle on the tile without advertising the opposite mode. ACs that
+support both Heat and Cool continue to use the Thermostat service.
 
 The development repository is private. Additional guides and sample configuration
 ship inside the installed package; the public documentation links below read
