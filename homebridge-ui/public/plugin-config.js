@@ -67,6 +67,7 @@
   ];
   const accessories = [];
   const tabs = [];
+  const platformFields = document.getElementById('platform-fields');
   const newAccessories = new Set();
   const firstInstallAccessories = new Set();
   const editedNewAccessories = new Set();
@@ -82,6 +83,72 @@
   let pendingConfirmationAction;
   let learnedCodeTimer;
   let learnedCodeRequest = 0;
+
+  const platformSettings = [
+    ['disableDiscovery', 'Disable UDP Auto-Discovery', 'boolean', 'Disable automatic local network discovery.'],
+    ['hideScanFrequencyButton', 'Hide Scan Frequency Button', 'boolean', 'Do not add the Scan Frequency learning accessory automatically.'],
+    ['hideWelcomeMessage', 'Hide Welcome Message', 'boolean', 'Hide the startup welcome message.'],
+    ['rediscoveryInterval', 'Rediscovery interval (minutes)', 'number', 'Repeat UDP discovery after this interval, including with configured hosts. Set to 0 to disable scheduled scans.']
+  ];
+
+  function addPlatformSettings(block) {
+    for (const [name, title, type, description] of platformSettings) {
+      const field = document.createElement('div');
+      const label = document.createElement('label');
+      label.className = type === 'boolean' ? 'form-check-label' : 'form-label';
+      label.htmlFor = 'platform-' + name;
+      label.textContent = title;
+      const input = document.createElement('input');
+      input.id = label.htmlFor;
+      input.name = name;
+      input.type = type === 'boolean' ? 'checkbox' : 'number';
+      input.className = type === 'boolean' ? 'form-check-input' : 'form-control';
+      input.setAttribute('aria-describedby', input.id + '-help');
+      if (type === 'number') {
+        input.min = '0';
+        input.step = '1';
+        input.value = block[name] === undefined ? (name === 'rediscoveryInterval' ? '60' : '') : String(block[name]);
+      } else {
+        input.checked = block[name] === true;
+      }
+      const help = document.createElement('div');
+      help.className = 'form-text';
+      help.id = input.id + '-help';
+      help.textContent = description;
+      if (type === 'boolean') {
+        const check = document.createElement('div');
+        check.className = 'form-check';
+        check.append(input, label);
+        field.append(check, help);
+      } else {
+        field.append(label, input, help);
+      }
+      platformFields.append(field);
+      input.addEventListener('change', () => {
+        const value = type === 'boolean' ? input.checked : Number(input.value);
+        if (type === 'number' && (!Number.isFinite(value) || value < 0)) {
+          input.setAttribute('aria-invalid', 'true');
+          status.textContent = 'Rediscovery interval must be a nonnegative number.';
+          return;
+        }
+        input.removeAttribute('aria-invalid');
+        if (type === 'number' && input.value === '') delete block[name];
+        else block[name] = value;
+        const snapshot = JSON.parse(JSON.stringify(blocks));
+        homebridge.disableSaveButton();
+        status.textContent = 'Applying changes…';
+        pending = pending.then(async () => {
+          try {
+            await homebridge.updatePluginConfig(snapshot);
+            status.textContent = instructions;
+            homebridge.enableSaveButton();
+          } catch {
+            status.textContent = 'Unable to apply changes. Edit a field to retry.';
+          }
+        });
+      });
+    }
+  }
 
   function selectedScope() {
     const accessory = accessories[selectedAccessory];
@@ -427,16 +494,17 @@
     blocks = config;
     properties = configSchema.schema.properties.accessories.items.properties;
     addSettings();
+    let platformBlock = blocks.find(block => block?.platform === 'BroadlinkRM') || blocks[0];
+    if (!platformBlock) {
+      platformBlock = { platform: 'BroadlinkRM', name: 'BroadlinkRM' };
+      blocks.push(platformBlock);
+    }
+    addPlatformSettings(platformBlock);
     const configuredAccessories = blocks.flatMap(block => Array.isArray(block?.accessories) ? block.accessories : []);
     const isFirstInstall = configuredAccessories.length === 0;
     const hasLearningAccessory = configuredAccessories.some(accessory =>
       ['learn-ir', 'learn-code'].includes(String(accessory?.type || '').toLowerCase()));
     if (!hasLearningAccessory) {
-      let platformBlock = blocks.find(block => block?.platform === 'BroadlinkRM') || blocks[0];
-      if (!platformBlock) {
-        platformBlock = { platform: 'BroadlinkRM', name: 'BroadlinkRM' };
-        blocks.push(platformBlock);
-      }
       const defaults = [];
       if (!platformBlock.hideLearnButton) defaults.push({ name: 'Learn', type: 'learn-code' });
       if (!platformBlock.hideScanFrequencyButton) {

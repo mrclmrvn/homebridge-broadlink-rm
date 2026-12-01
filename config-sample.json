@@ -3,6 +3,8 @@
     {
       "platform": "BroadlinkRM",
       "name": "Broadlink RM",
+      "hideScanFrequencyButton": true,
+      "hideWelcomeMessage": true,
       "disableDiscovery": false,
       "rediscoveryInterval": 60,
       "hosts": [],

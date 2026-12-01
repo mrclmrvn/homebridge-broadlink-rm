@@ -30,7 +30,9 @@ async function loadConfigEditor(config) {
       focus() {},
       remove() { this.removed = true; },
       append(...children) {
+        this.children ??= [];
         for (const child of children) {
+          this.children.push(child);
           child.parentElement = this;
           if (child.id) elements.set(child.id, child);
         }
@@ -40,7 +42,7 @@ async function loadConfigEditor(config) {
   }
 
   for (const id of [
-    'accessory-tabs', 'add-accessory', 'settings-tab', 'data-tab', 'settings-panel', 'data-panel',
+    'platform-fields', 'accessory-tabs', 'add-accessory', 'settings-tab', 'data-tab', 'settings-panel', 'data-panel',
     'accessory-settings', 'accessory-fields', 'config-status', 'command-data', 'command-editor',
     'command-wrap-lines', 'delete-accessory', 'cancel-accessory', 'accessory-confirmation',
     'accessory-confirmation-message', 'confirm-accessory-action', 'dismiss-accessory-action', 'field-disabled',
@@ -68,6 +70,52 @@ async function loadConfigEditor(config) {
 
   return { elements, get staged() { return staged; }, get canSave() { return canSave; } };
 }
+
+test('Plugin Config exposes and stages platform visibility and rediscovery settings', async () => {
+  const samplePlatform = require('../../config-sample.json').platforms[0];
+  assert.equal(samplePlatform.disableDiscovery, false);
+  assert.equal(samplePlatform.rediscoveryInterval, 60);
+  const config = [{
+    platform: 'BroadlinkRM', name: 'BroadlinkRM',
+    hideScanFrequencyButton: false, hideWelcomeMessage: false,
+    disableDiscovery: false, rediscoveryInterval: 60,
+    accessories: [
+      { name: 'Existing Switch', type: 'switch', data: { on: '2600' } },
+      { name: 'Learn', type: 'learn-code' }
+    ]
+  }];
+  const harness = await loadConfigEditor(config);
+  const { elements } = harness;
+  const platformFields = elements.get('platform-fields');
+  assert.equal(platformFields.children.length, 4);
+  assert.equal(elements.get('platform-hideScanFrequencyButton').checked, false);
+  assert.equal(elements.get('platform-hideWelcomeMessage').checked, false);
+  assert.equal(elements.get('platform-disableDiscovery').checked, false);
+  assert.equal(elements.get('platform-disableDiscovery').parentElement.className, 'form-check');
+  assert.equal(elements.get('platform-disableDiscovery').parentElement.children[1].textContent, 'Disable UDP Auto-Discovery');
+  assert.equal(elements.get('platform-rediscoveryInterval').value, '60');
+
+  const edits = [
+    ['hideScanFrequencyButton', true],
+    ['hideWelcomeMessage', true],
+    ['disableDiscovery', true],
+    ['rediscoveryInterval', '0']
+  ];
+  for (const [name, value] of edits) {
+    const input = elements.get('platform-' + name);
+    if (name === 'rediscoveryInterval') input.value = value;
+    else input.checked = value;
+    input.change();
+    await new Promise(setImmediate);
+  }
+  const expected = structuredClone(config);
+  expected[0].hideScanFrequencyButton = true;
+  expected[0].hideWelcomeMessage = true;
+  expected[0].disableDiscovery = true;
+  expected[0].rediscoveryInterval = 0;
+  assert.deepEqual(harness.staged, expected);
+  assert.equal(harness.canSave, true);
+});
 
 test('configuration hides unrelated settings for each accessory type', () => {
   const cases = [
@@ -154,7 +202,7 @@ test('Plugin Config stages accessory edits without dropping command maps or othe
     };
   }
 
-  for (const id of ['accessory-tabs', 'add-accessory', 'settings-tab', 'data-tab', 'settings-panel', 'data-panel', 'accessory-settings', 'accessory-fields', 'config-status', 'command-data', 'command-wrap-lines', 'delete-accessory', 'cancel-accessory', 'accessory-confirmation', 'accessory-confirmation-message', 'confirm-accessory-action', 'dismiss-accessory-action', 'field-disabled', 'learned-code-panel', 'learned-code', 'learned-code-status', 'copy-learned-code']) {
+  for (const id of ['platform-fields', 'accessory-tabs', 'add-accessory', 'settings-tab', 'data-tab', 'settings-panel', 'data-panel', 'accessory-settings', 'accessory-fields', 'config-status', 'command-data', 'command-wrap-lines', 'delete-accessory', 'cancel-accessory', 'accessory-confirmation', 'accessory-confirmation-message', 'confirm-accessory-action', 'dismiss-accessory-action', 'field-disabled', 'learned-code-panel', 'learned-code', 'learned-code-status', 'copy-learned-code']) {
     elements.set(id, element());
   }
   const data = elements.get('command-data');

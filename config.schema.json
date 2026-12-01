@@ -20,6 +20,18 @@
         "default": false,
         "description": "Disable automatic local network broadcast discovery if all devices are defined in hosts."
       },
+      "hideScanFrequencyButton": {
+        "title": "Hide Scan Frequency Button",
+        "type": "boolean",
+        "default": false,
+        "description": "Do not add the Scan Frequency learning accessory automatically."
+      },
+      "hideWelcomeMessage": {
+        "title": "Hide Welcome Message",
+        "type": "boolean",
+        "default": false,
+        "description": "Hide the startup welcome message."
+      },
       "hosts": {
         "title": "Configured Devices (Hosts)",
         "type": "array",
