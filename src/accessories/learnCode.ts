@@ -45,7 +45,13 @@ export class LearnCodeAccessory extends BaseAccessory {
       const code = rf ? await device.learnRFData({ signal: controller.signal, onProgress: stage =>
         this.log.info(`[${this.name}] ${stage === 'frequency' ? 'Hold the RF remote button for frequency detection' : 'Release and press the button again to capture the RF code'}`) })
         : await device.learnData(20000, 1000, controller.signal);
-      if (!this.disposed) this.log.info(`[${this.name}] Learned hex code: ${code}`);
+      if (!this.disposed) {
+        if (!rf) {
+          try { this.platform.publishLearnedCode(code); }
+          catch (error) { this.log.warn(`[${this.name}] Could not publish learned code to the config UI: ${error instanceof Error ? error.message : error}`); }
+        }
+        this.log.info(`[${this.name}] Learned hex code: ${code}`);
+      }
     } catch (error) {
       if (!this.disposed && controller.signal.aborted) this.log.debug(`[${this.name}] Learning cancelled`);
       else if (!this.disposed) this.log.warn(`[${this.name}] Learning stopped: ${error instanceof Error ? error.message : error}`);

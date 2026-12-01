@@ -62,6 +62,15 @@
     </div>
   </div>
   <div id="data-panel" role="tabpanel" aria-labelledby="data-tab" hidden>
+    <div id="learned-code-panel" class="mb-3" hidden>
+      <label for="learned-code" class="form-label">Latest learned IR hex code</label>
+      <div class="input-group">
+        <input id="learned-code" class="form-control font-monospace" type="text" readonly
+          placeholder="Waiting for an IR capture…" aria-describedby="learned-code-status">
+        <button id="copy-learned-code" class="btn btn-outline-secondary" type="button" disabled>Copy</button>
+      </div>
+      <div id="learned-code-status" class="form-text" role="status">Start the Learn IR accessory to capture a code.</div>
+    </div>
     <label for="command-data" class="form-label">IR/RF command data (JSON)</label>
     <div class="form-check mb-2">
       <input id="command-wrap-lines" class="form-check-input" type="checkbox">

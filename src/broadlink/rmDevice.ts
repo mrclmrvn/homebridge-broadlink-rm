@@ -62,7 +62,9 @@ export class RMDevice extends BroadlinkDevice {
       if (length <= 4 || length > code.length) throw new Error('Invalid learned code length');
       return Buffer.from(code.subarray(0, length));
     } catch (error) {
-      if (error instanceof BroadlinkError && error.code === 0xfff6) return null;
+      // Some RM devices report 0xfffb (-5) while no captured code is available yet.
+      // Treat it like 0xfff6 so the learning poll can retry instead of stopping early.
+      if (error instanceof BroadlinkError && [0xfff6, 0xfffb].includes(error.code)) return null;
       throw error;
     }
   }
