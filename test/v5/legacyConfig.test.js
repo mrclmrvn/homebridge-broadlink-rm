@@ -4,7 +4,6 @@ const hap = require('./helpers/homebridgeRuntime').hap;
 const { BroadlinkRMPlatform } = require('../../dist/platform');
 const { createAccessoryInstance } = require('../../dist/accessories');
 const template = require('./fixtures/legacy-cooling-platform.json');
-const { getACService } = require('./helpers/acClimateService');
 
 // This fixture preserves a contributed configuration's structure and code sizes.
 // Names, addresses, bridge identity and every learned code have been replaced.
@@ -57,7 +56,7 @@ test('legacy cooling platform restores its supported types and removes the disab
   assert.equal(f.platform.instances.size, 3);
   assert.deepEqual(f.removed, [f.cached]);
   assert.equal(f.discovery.mock.callCount(), 1);
-  assert.equal(f.registered.filter(a => a.getService(hap.Service.HeaterCooler)).length, 2);
+  assert.equal(f.registered.filter(a => a.getService(hap.Service.Thermostat)).length, 2);
   assert.equal(f.registered.filter(a => a.getService(hap.Service.Switch)).length, 1);
   assert.deepEqual(f.sent, []);
   assert.deepEqual(f.warnings, []);
@@ -67,7 +66,7 @@ test('both legacy cooling maps retain default 25, nested metadata, all 16–30 c
   const f = await setup(t);
   for (const config of f.config.accessories.filter(a => a.type === 'air-conditioner')) {
     const accessory = f.registered.find(a => a.displayName === config.name);
-    const service = getACService(accessory, hap);
+    const service = accessory.getService(hap.Service.Thermostat);
     const mode = service.getCharacteristic(hap.Characteristic.TargetHeatingCoolingState);
     const temp = service.getCharacteristic(hap.Characteristic.TargetTemperature);
     assert.deepEqual(mode.props.validValues, [0, 2]);
@@ -91,7 +90,7 @@ test('both legacy cooling maps retain default 25, nested metadata, all 16–30 c
 test('configured ignore-while-off defers writes and failed sends do not report successful AC state', async t => {
   const f = await setup(t);
   const config = f.config.accessories.find(a => a.type === 'air-conditioner');
-  const service = getACService(f.registered.find(a => a.displayName === config.name), hap);
+  const service = f.registered.find(a => a.displayName === config.name).getService(hap.Service.Thermostat);
   const temp = service.getCharacteristic(hap.Characteristic.TargetTemperature);
   const mode = service.getCharacteristic(hap.Characteristic.TargetHeatingCoolingState);
   assert.equal(config.ignoreTemperatureWhenOff, true);
@@ -132,8 +131,8 @@ test('the disabled fan configuration supports all three speeds when explicitly e
 
 test('AC target survives serialized cache restoration while power remains Off and startup sends nothing', async t => {
   const f = await setup(t);
-  const accessory = f.registered.find(a => a.getService(hap.Service.HeaterCooler));
-  const service = getACService(accessory, hap);
+  const accessory = f.registered.find(a => a.getService(hap.Service.Thermostat));
+  const service = accessory.getService(hap.Service.Thermostat);
   const updates = t.mock.method(f.api, 'updatePlatformAccessories', () => {});
   await service.getCharacteristic(hap.Characteristic.TargetTemperature).handleSetRequest(18);
   assert.deepEqual(updates.mock.calls[0].arguments[0], [accessory]);
@@ -143,7 +142,7 @@ test('AC target survives serialized cache restoration while power remains Off an
   const records = JSON.parse(JSON.stringify([{ name: accessory.displayName, UUID: accessory.UUID, context: accessory.context }]));
   f.handlers.shutdown();
   const restored = await setup(t, records);
-  const current = getACService(restored.platform.accessories.get(accessory.UUID), hap);
+  const current = restored.platform.accessories.get(accessory.UUID).getService(hap.Service.Thermostat);
   assert.equal(await current.getCharacteristic(hap.Characteristic.TargetTemperature).handleGetRequest(), 18);
   assert.equal(await current.getCharacteristic(hap.Characteristic.TargetHeatingCoolingState).handleGetRequest(), 0);
   assert.deepEqual(restored.sent, []);
@@ -154,8 +153,8 @@ test('AC target survives serialized cache restoration while power remains Off an
 
 test('Off to Cool resends the retained 18-degree code for both HomeKit temperature/mode write orders', async t => {
   const f = await setup(t);
-  const accessory = f.registered.find(a => a.getService(hap.Service.HeaterCooler));
-  const service = getACService(accessory, hap);
+  const accessory = f.registered.find(a => a.getService(hap.Service.Thermostat));
+  const service = accessory.getService(hap.Service.Thermostat);
   const temperature = service.getCharacteristic(hap.Characteristic.TargetTemperature);
   const mode = service.getCharacteristic(hap.Characteristic.TargetHeatingCoolingState);
   await mode.handleSetRequest(2);
@@ -180,8 +179,7 @@ test('cache persistence failure warns without undoing a successful setpoint chan
   const warnings = [];
   t.mock.method(f.platform.log, 'warn', message => warnings.push(message));
   t.mock.method(f.api, 'updatePlatformAccessories', () => { throw new Error('storage unavailable'); });
-  const accessory = f.registered.find(a => a.getService(hap.Service.HeaterCooler));
-  const service = getACService(accessory, hap);
+  const service = f.registered.find(a => a.getService(hap.Service.Thermostat)).getService(hap.Service.Thermostat);
   await service.getCharacteristic(hap.Characteristic.TargetTemperature).handleSetRequest(18);
   assert.equal(await service.getCharacteristic(hap.Characteristic.TargetTemperature).handleGetRequest(), 18);
   assert.equal(warnings.length, 1);
@@ -198,10 +196,10 @@ test('active AC reduced to 18 then turned Off restores 18 after restart, indepen
       name: accessory.displayName, UUID: accessory.UUID, context: accessory.context,
     }));
   });
-  const units = f.registered.filter(accessory => accessory.getService(hap.Service.HeaterCooler));
+  const units = f.registered.filter(accessory => accessory.getService(hap.Service.Thermostat));
   const targets = [18, 27];
   for (const [index, accessory] of units.entries()) {
-    const service = getACService(accessory, hap);
+    const service = accessory.getService(hap.Service.Thermostat);
     const power = service.getCharacteristic(hap.Characteristic.TargetHeatingCoolingState);
     const temperature = service.getCharacteristic(hap.Characteristic.TargetTemperature);
     assert.equal(await temperature.handleGetRequest(), 25);
@@ -218,14 +216,14 @@ test('active AC reduced to 18 then turned Off restores 18 after restart, indepen
   assert.deepEqual(restarted.sent, []);
   for (const [index, previous] of units.entries()) {
     const accessory = restarted.platform.accessories.get(previous.UUID);
-    const service = getACService(accessory, hap);
+    const service = accessory.getService(hap.Service.Thermostat);
     assert.equal(await service.getCharacteristic(hap.Characteristic.TargetTemperature).handleGetRequest(), targets[index]);
     assert.equal(await service.getCharacteristic(hap.Characteristic.TargetHeatingCoolingState).handleGetRequest(), 0);
     assert.equal(await service.getCharacteristic(hap.Characteristic.CurrentHeatingCoolingState).handleGetRequest(), 0);
   }
   for (const [index, previous] of units.entries()) {
     const accessory = restarted.platform.accessories.get(previous.UUID);
-    await getACService(accessory, hap)
+    await accessory.getService(hap.Service.Thermostat)
       .getCharacteristic(hap.Characteristic.TargetHeatingCoolingState).handleSetRequest(2);
     assert.deepEqual(restarted.sent.at(-1), {
       host: restarted.platform.deviceManager.getDevice(accessory.context.config.host).host,
@@ -247,8 +245,8 @@ test('active AC mode and setpoint are persisted before shutdown and restored wit
   t.mock.method(f.api, 'updatePlatformAccessories', () => {
     fs.writeFileSync(file, JSON.stringify(f.registered.map(a => ({ name: a.displayName, UUID: a.UUID, context: a.context }))));
   });
-  const accessory = f.registered.find(a => a.getService(hap.Service.HeaterCooler));
-  const service = getACService(accessory, hap);
+  const accessory = f.registered.find(a => a.getService(hap.Service.Thermostat));
+  const service = accessory.getService(hap.Service.Thermostat);
   await service.getCharacteristic(hap.Characteristic.TargetTemperature).handleSetRequest(23);
   await service.getCharacteristic(hap.Characteristic.TargetHeatingCoolingState).handleSetRequest(2);
   // Load only the already-written cache: no shutdown hook or final flush occurs.
@@ -256,7 +254,7 @@ test('active AC mode and setpoint are persisted before shutdown and restored wit
   assert.deepEqual(records.find(a => a.UUID === accessory.UUID).context.broadlinkRMState,
     { targetTemperature: 23, targetHeatingCoolingState: 2, lastMode: 2 });
   const restored = await setup(t, records);
-  const current = getACService(restored.platform.accessories.get(accessory.UUID), hap);
+  const current = restored.platform.accessories.get(accessory.UUID).getService(hap.Service.Thermostat);
   assert.equal(await current.getCharacteristic(hap.Characteristic.TargetTemperature).handleGetRequest(), 23);
   assert.equal(await current.getCharacteristic(hap.Characteristic.TargetHeatingCoolingState).handleGetRequest(), 2);
   assert.equal(await current.getCharacteristic(hap.Characteristic.CurrentHeatingCoolingState).handleGetRequest(), 2);
@@ -266,8 +264,8 @@ test('active AC mode and setpoint are persisted before shutdown and restored wit
 
 test('mode-only changes persist and failed Off/Cool sends leave the saved state unchanged', async t => {
   const f = await setup(t);
-  const accessory = f.registered.find(a => a.getService(hap.Service.HeaterCooler));
-  const mode = getACService(accessory, hap).getCharacteristic(hap.Characteristic.TargetHeatingCoolingState);
+  const accessory = f.registered.find(a => a.getService(hap.Service.Thermostat));
+  const mode = accessory.getService(hap.Service.Thermostat).getCharacteristic(hap.Characteristic.TargetHeatingCoolingState);
   const save = t.mock.method(f.api, 'updatePlatformAccessories', () => {});
   await mode.handleSetRequest(2); // Keep the default temperature: mode still needs saving.
   assert.equal(save.mock.callCount(), 1);
