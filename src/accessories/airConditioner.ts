@@ -134,7 +134,7 @@ export class AirConditionerAccessory extends TimedAccessory {
       this.service.getCharacteristic(C.CurrentHeaterCoolerState).onGet(() => this.targetHeatingCoolingState === 0
         ? C.CurrentHeaterCoolerState.INACTIVE
         : this.config.heatOnly ? C.CurrentHeaterCoolerState.HEATING : C.CurrentHeaterCoolerState.COOLING);
-      this.service.getCharacteristic(C.TargetHeaterCoolerState).setProps({ validValues: [mode] })
+      this.service.getCharacteristic(C.TargetHeaterCoolerState).updateValue(mode).setProps({ validValues: [mode] })
         .onGet(() => mode)
         .onSet(value => {
           if (Number(value) !== mode) throw new Error('Unsupported HeaterCooler mode');
