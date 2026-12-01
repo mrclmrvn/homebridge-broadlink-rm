@@ -43,7 +43,8 @@ async function loadConfigEditor(config) {
     'accessory-tabs', 'add-accessory', 'settings-tab', 'data-tab', 'settings-panel', 'data-panel',
     'accessory-settings', 'accessory-fields', 'config-status', 'command-data', 'command-editor',
     'command-wrap-lines', 'delete-accessory', 'cancel-accessory', 'accessory-confirmation',
-    'accessory-confirmation-message', 'confirm-accessory-action', 'dismiss-accessory-action', 'field-disabled'
+    'accessory-confirmation-message', 'confirm-accessory-action', 'dismiss-accessory-action', 'field-disabled',
+    'learned-code-panel', 'learned-code', 'learned-code-status', 'copy-learned-code'
   ]) elements.set(id, element());
   elements.get('command-data').name = 'data';
   elements.get('command-data').dataset.kind = 'json';
@@ -52,6 +53,9 @@ async function loadConfigEditor(config) {
 
   await runInNewContext(script, {
     document: { getElementById: id => elements.get(id), createElement: element },
+    window: { addEventListener() {} },
+    setInterval() { return 1; },
+    clearInterval() {},
     Option: function Option(text, value) { this.text = text; this.value = String(value); },
     homebridge: {
       getPluginConfig: async () => structuredClone(config),
@@ -150,7 +154,7 @@ test('Plugin Config stages accessory edits without dropping command maps or othe
     };
   }
 
-  for (const id of ['accessory-tabs', 'add-accessory', 'settings-tab', 'data-tab', 'settings-panel', 'data-panel', 'accessory-settings', 'accessory-fields', 'config-status', 'command-data', 'command-wrap-lines', 'delete-accessory', 'cancel-accessory', 'accessory-confirmation', 'accessory-confirmation-message', 'confirm-accessory-action', 'dismiss-accessory-action', 'field-disabled']) {
+  for (const id of ['accessory-tabs', 'add-accessory', 'settings-tab', 'data-tab', 'settings-panel', 'data-panel', 'accessory-settings', 'accessory-fields', 'config-status', 'command-data', 'command-wrap-lines', 'delete-accessory', 'cancel-accessory', 'accessory-confirmation', 'accessory-confirmation-message', 'confirm-accessory-action', 'dismiss-accessory-action', 'field-disabled', 'learned-code-panel', 'learned-code', 'learned-code-status', 'copy-learned-code']) {
     elements.set(id, element());
   }
   const data = elements.get('command-data');
@@ -177,6 +181,9 @@ test('Plugin Config stages accessory edits without dropping command maps or othe
   let canSave = false;
   await runInNewContext(script, {
     document: { getElementById: id => elements.get(id), createElement: element },
+    window: { addEventListener() {} },
+    setInterval() { return 1; },
+    clearInterval() {},
     Option: function Option(text, value) { this.text = text; this.value = String(value); },
     homebridge: {
       getPluginConfig: async () => structuredClone(original),
