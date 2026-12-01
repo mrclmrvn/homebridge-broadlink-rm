@@ -13,6 +13,10 @@
   const commandData = document.getElementById('command-data');
   const commandEditorHost = document.getElementById('command-editor');
   const commandWrapLines = document.getElementById('command-wrap-lines');
+  const learnedCodePanel = document.getElementById('learned-code-panel');
+  const learnedCode = document.getElementById('learned-code');
+  const learnedCodeStatus = document.getElementById('learned-code-status');
+  const copyLearnedCode = document.getElementById('copy-learned-code');
   const instructions = 'Use JSON Config for platform settings or editing options outside the accessory schema.';
   const addAccessoryTab = document.getElementById('add-accessory');
   const controls = new Map([
@@ -76,6 +80,47 @@
   let switchingAccessory = false;
   let pending = Promise.resolve();
   let pendingConfirmationAction;
+  let learnedCodeTimer;
+  let learnedCodeRequest = 0;
+
+  function selectedScope() {
+    const accessory = accessories[selectedAccessory];
+    const block = blocks.find(item => Array.isArray(item?.accessories) && item.accessories.includes(accessory));
+    return '@mrclmrvn/homebridge-broadlink-rm:' + (block?.name || 'BroadlinkRM');
+  }
+
+  function hasEnabledIrLearner() {
+    const selected = accessories[selectedAccessory];
+    if (['learn-ir', 'learn-code'].includes(String(selected?.type || '').toLowerCase())) return false;
+    const block = blocks.find(item => Array.isArray(item?.accessories) && item.accessories.includes(selected));
+    return block?.accessories?.some(accessory =>
+      accessory?.disabled !== true && ['learn-ir', 'learn-code'].includes(String(accessory?.type || '').toLowerCase())
+      && accessory?.scanFrequency !== true);
+  }
+
+  async function refreshLearnedCode() {
+    if (!hasEnabledIrLearner()) {
+      learnedCodePanel.hidden = true;
+      return;
+    }
+    learnedCodePanel.hidden = false;
+    try {
+      const request = ++learnedCodeRequest;
+      const response = await homebridge.request('/latest-learned-ir-code', { scope: selectedScope() });
+      if (request !== learnedCodeRequest) return;
+      if (typeof response?.code === 'string' && response.code) {
+        learnedCode.value = response.code;
+        copyLearnedCode.disabled = false;
+        learnedCodeStatus.textContent = 'Captured code is ready to copy into command data.';
+      } else {
+        learnedCode.value = '';
+        copyLearnedCode.disabled = true;
+        learnedCodeStatus.textContent = 'Start the Learn IR accessory to capture a code.';
+      }
+    } catch {
+      learnedCodeStatus.textContent = 'Could not read the latest capture. Reopen Settings and try again.';
+    }
+  }
 
   function askForConfirmation(message, action) {
     accessoryConfirmationMessage.textContent = message;
@@ -296,6 +341,7 @@
       }
     }
     updateFieldVisibility();
+    void refreshLearnedCode();
   }
 
   function updateFieldVisibility() {
@@ -344,6 +390,34 @@
   homebridge.disableSaveButton();
   commandWrapLines.addEventListener('change', () => {
     commandEditor?.updateOptions({ wordWrap: commandWrapLines.checked ? 'on' : 'off' });
+  });
+  copyLearnedCode.addEventListener('click', async () => {
+    if (!learnedCode.value) return;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(learnedCode.value);
+        learnedCodeStatus.textContent = 'Copied. Paste the code into command data.';
+        return;
+      }
+    } catch { /* Fall back when Homebridge UI blocks clipboard permissions. */ }
+
+    const temporary = document.createElement('textarea');
+    temporary.value = learnedCode.value;
+    temporary.setAttribute('readonly', '');
+    temporary.style.position = 'fixed';
+    temporary.style.opacity = '0';
+    document.body.append(temporary);
+    temporary.select();
+    let copied = false;
+    try { copied = document.execCommand('copy'); } catch { /* Clipboard API unavailable. */ }
+    temporary.remove();
+    if (copied) {
+      learnedCodeStatus.textContent = 'Copied. Paste the code into command data.';
+    } else {
+      learnedCode.focus();
+      learnedCode.select();
+      learnedCodeStatus.textContent = 'Code selected. Press Cmd+C or Ctrl+C to copy it.';
+    }
   });
   try {
     const [config, configSchema] = await Promise.all([
@@ -514,6 +588,7 @@
     }
 
     updateFieldVisibility();
+    void refreshLearnedCode();
     tabs[selectedAccessory].textContent = accessory.name || accessory.type || 'Unnamed accessory';
     const snapshot = JSON.parse(JSON.stringify(blocks));
     status.textContent = 'Applying changes…';
@@ -529,4 +604,9 @@
       }
     });
   });
+  void refreshLearnedCode();
+  learnedCodeTimer = setInterval(() => {
+    if (!document.hidden) void refreshLearnedCode();
+  }, 1500);
+  window.addEventListener('pagehide', () => clearInterval(learnedCodeTimer), { once: true });
 })();

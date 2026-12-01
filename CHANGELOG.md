@@ -4,6 +4,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.0.9] — 2026-12-01
+
+### Added
+
+- Show the latest learned IR hex code in the custom config editor when an
+  enabled IR learning accessory is configured, with a Copy button.
+
+### Fixed
+
+- Share captured IR codes with the config editor across Homebridge processes.
+- Fall back to browser copy support when clipboard permissions are unavailable.
+- Retry Broadlink `0xfffb` responses while polling for a newly learned IR code.
+
 ## [5.0.8] — 2026-11-27
 
 ### Added

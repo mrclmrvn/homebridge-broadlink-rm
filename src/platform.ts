@@ -9,6 +9,7 @@ import {
 } from 'homebridge';
 import { IRScheduler } from './helpers/irScheduler';
 import { ExternalStateStore } from './helpers/externalState';
+import { publishLearnedCode } from './helpers/learnedCode';
 import { PLATFORM_NAME, PLUGIN_NAME } from './settings';
 import { DeviceManager } from './deviceManager';
 import { createAccessoryInstance, BaseAccessory } from './accessories';
@@ -71,6 +72,18 @@ export class BroadlinkRMPlatform implements DynamicPlatformPlugin {
       this.log.warn(`[${PLATFORM_NAME}] Could not persist state for "${accessory.displayName}"; it may be lost on restart.`);
       return false;
     }
+  }
+
+  /** Make the latest IR capture available to the Homebridge config UI. */
+  public publishLearnedCode(code: string): void {
+    publishLearnedCode(this.api.user.storagePath(), this.learnedCodeScope(), code);
+  }
+
+  private learnedCodeScope(): string {
+    // The custom config UI sees the platform name, but child bridge IDs are
+    // injected only into the runtime config. Use the shared visible name on
+    // both sides so captures remain readable in the editor.
+    return `${PLUGIN_NAME}:${this.config.name || PLATFORM_NAME}`;
   }
 
   private createInstance(accessory: PlatformAccessory): BaseAccessory | null {
