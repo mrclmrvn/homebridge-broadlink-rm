@@ -59,7 +59,7 @@ test('real HAP sensor and climate getters report bounded failures and recover af
       const platform = { Service: hap.Service, Characteristic: hap.Characteristic, log: { warn: message => diagnostics.push(message) },
         deviceManager: { getDevice: () => device } };
       const instance = createAccessoryInstance(platform, accessory); t.after(() => instance.dispose());
-      const serviceType = { temperatureSensor: hap.Service.TemperatureSensor, 'air-conditioner': hap.Service.HeaterCooler,
+      const serviceType = { temperatureSensor: hap.Service.TemperatureSensor, 'air-conditioner': hap.Service.Thermostat,
         'heater-cooler': hap.Service.HeaterCooler, 'humidifier-dehumidifier': hap.Service.HumidifierDehumidifier }[type];
       const characteristic = accessory.getService(serviceType).getCharacteristic(type === 'humidifier-dehumidifier'
         ? hap.Characteristic.CurrentRelativeHumidity : hap.Characteristic.CurrentTemperature);

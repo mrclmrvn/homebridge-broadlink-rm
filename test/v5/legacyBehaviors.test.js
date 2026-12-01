@@ -71,14 +71,14 @@ test('AC heatOnly, Auto replacement and pseudo-mode metadata reject unsupported 
   const f = fixture(t, 'air-conditioner', { sensorPollInterval: 0, heatOnly: true,
     defaultHeatTemperature: 28, replaceAutoMode: 'heat', data: { heat28: { data: '28', 'pseudo-mode': 'cool' } } });
   assert.equal(f.get('TargetTemperature'), 28);
-  assert.deepEqual(f.control('TargetHeaterCoolerState').props.validValues, [1]);
-  await assert.rejects(f.set('Active', 1), /pseudo-mode/);
+  assert.deepEqual(f.control('TargetHeatingCoolingState').props.validValues, [0, 1, 3]);
+  await assert.rejects(f.set('TargetHeatingCoolingState', 3), /pseudo-mode/);
   assert.deepEqual(f.sent, []);
   f.config.data.heat28['pseudo-mode'] = 'heat';
-  await f.set('Active', 1);
+  await f.set('TargetHeatingCoolingState', 3);
   assert.equal(f.get('TargetHeatingCoolingState'), 1);
   assert.equal(f.get('CurrentHeatingCoolingState'), 1);
-  await assert.rejects(Promise.resolve().then(() => f.set('TargetHeaterCoolerState', 2)), /Unsupported/);
+  await assert.rejects(f.set('TargetHeatingCoolingState', 2), /Unsupported/);
   assert.deepEqual(f.sent, ['28']);
 });
 

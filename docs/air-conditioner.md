@@ -1,11 +1,9 @@
 # Thermostat mode commands and legacy options
 
-`air-conditioner` / `airconditioner` uses HeaterCooler for `coolOnly` and
-`heatOnly` configurations, and Thermostat when both modes are available. These
-options extend the [basic setup](setup.md). Device Auto and explicit ambient-threshold
-control are separate features; neither provides compressor feedback. The
-separate `heater-cooler` accessory type uses nested `data.heat` / `data.cool`
-configuration; see [HeaterCooler](remaining-accessories.md#heatercooler).
+`air-conditioner` / `airconditioner` uses the Thermostat service. These options
+extend the [basic setup](setup.md). Device Auto and explicit ambient-threshold
+control are separate features; neither provides compressor feedback. Use [HeaterCooler](remaining-accessories.md#heatercooler)
+for its separate nested `data.heat` / `data.cool` hierarchy.
 
 ```json
 {
@@ -48,14 +46,12 @@ the mode used for explicit off-state activation. Startup restores a valid saved
 mode when persistence is enabled; otherwise it begins Off. Configured ambient
 thresholds can act on the first valid poll/message.
 
-### Fixed-mode HomeKit controls
+### Cooling-only mode options
 
-With `coolOnly: true` or `heatOnly: true`, the accessory uses HomeKit's
-HeaterCooler service. Its Active characteristic controls Off/On, and its target
-mode is restricted to the configured Cool or Heat mode. Apple Home can use
-Active for tile power toggling without adding the opposite mode to the picker.
-Accessories that support both Heat and Cool continue to use the Thermostat
-service and its operating-mode picker.
+With `coolOnly: true`, Broadlink advertises Off and Cool on the HomeKit
+Thermostat. Homebridge rejects Heat and Auto writes in this configuration.
+Apple Home controls whether a tile tap opens details or sends a mode write.
+Use the detail screen to select Off or Cool if the tile opens details.
 
 For active mode Heat/Cool/Auto, lookup prefers `heatXX` / `coolXX` / `autoXX`,
 then generic `temperatureXX`. A mode change sends `data.heat` / `data.cool` /
