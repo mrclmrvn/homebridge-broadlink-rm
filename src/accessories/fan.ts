@@ -37,6 +37,7 @@ function readDirectionalSpeeds(value: unknown): DirectionalSpeed[][] {
 export class FanAccessory extends TimedAccessory {
   protected readonly service: Service;
   private readonly stepSize: number;
+  private readonly offSpeed: number;
   private readonly directionalSpeeds?: DirectionalSpeed[][];
   protected active = 0;
   private speed = 0;
@@ -65,6 +66,7 @@ export class FanAccessory extends TimedAccessory {
     if (this.config.defaultSpeedStep !== undefined && this.config.defaultSpeedStep * this.stepSize > 100) throw new Error('Default fan speed exceeds 100 percent');
     const kind = String(this.config.type).toLowerCase();
     const legacy = kind === 'fanv1';
+    this.offSpeed = (kind === 'fan' || legacy) && this.config.alwaysResetToDefaults ? this.defaultSpeed() : 0;
     if (this.config.fanSpeedByDirection !== undefined) {
       if ((kind !== 'fan' && !legacy) || this.config.speedCycle) {
         throw new Error('fanSpeedByDirection requires a fan or fanv1 without speedCycle');
@@ -93,7 +95,7 @@ export class FanAccessory extends TimedAccessory {
       && (kind === 'fan' || legacy || this.config.speedCycle || speedValues.length > 0);
     if (hasSpeed) this.service.getCharacteristic(C.RotationSpeed)
       .setProps({ minValue: 0, maxValue: 100, minStep: this.stepSize })
-      .onGet(() => this.speed).onSet(value => this.serialize(() => this.setSpeed(value)));
+      .onGet(() => this.reportedSpeed()).onSet(value => this.serialize(() => this.setSpeed(value)));
     else if (this.service.testCharacteristic(C.RotationSpeed)) {
       this.service.removeCharacteristic(this.service.getCharacteristic(C.RotationSpeed));
     }
@@ -223,9 +225,13 @@ export class FanAccessory extends TimedAccessory {
 
   protected async activeChanged(): Promise<void> {}
 
+  private reportedSpeed(): number {
+    return this.active ? this.speed : this.offSpeed;
+  }
+
   private publishSpeed(): void {
     const characteristic = this.platform.Characteristic.RotationSpeed;
-    if (this.service.testCharacteristic(characteristic)) this.service.updateCharacteristic(characteristic, this.speed);
+    if (this.service.testCharacteristic(characteristic)) this.service.updateCharacteristic(characteristic, this.reportedSpeed());
   }
 
   private publishPower(): void {

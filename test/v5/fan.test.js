@@ -161,3 +161,31 @@ test('hidden fan speed does not reappear when applying cycle defaults', async ()
   assert.deepEqual(sent, ['on', 'cycle']);
   assert.equal(controls.has('RotationSpeed'), false);
 });
+
+test('a cycle fan reports its reset speed while off and still accepts speed changes', async () => {
+  const { controls, sent } = setup({ speedCycle: true, speedSteps: 3, speedCycleInterval: 0,
+    alwaysResetToDefaults: true, defaultSpeedStep: 1, defaultFanSpeed: 33,
+    data: { on: 'on', off: 'off', fanSpeed: 'cycle' } });
+  const power = controls.get('Active');
+  const speed = controls.get('RotationSpeed');
+
+  assert.equal(power.get(), 0);
+  assert.equal(speed.get(), 33);
+  assert.equal(speed.value, 33);
+  assert.deepEqual(sent, []);
+
+  await power.set(1);
+  await speed.set(99);
+  assert.equal(speed.get(), 99);
+
+  await power.set(0);
+  assert.equal(power.get(), 0);
+  assert.equal(speed.get(), 33);
+  assert.equal(speed.value, 33);
+  assert.deepEqual(sent, ['on', 'cycle', 'cycle', 'off']);
+
+  await power.set(1);
+  await speed.set(33);
+  assert.equal(power.get(), 1);
+  assert.deepEqual(sent, ['on', 'cycle', 'cycle', 'off', 'on']);
+});
