@@ -3,7 +3,8 @@
 Temperature/humidity sensors, Thermostat-style AC, HeaterCooler and humidity
 controllers share one source reader. Configured external sources do not fall
 back to a different source when their readings fail. Battery support is opt-in
-through `batteryAlerts: true`; optional Eve history remains excluded.
+through `batteryAlerts: true`. Temperature and humidity readings are also logged
+to Eve history unless `noHistory: true` is configured.
 
 ## Source selection
 

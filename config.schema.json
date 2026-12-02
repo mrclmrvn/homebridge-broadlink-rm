@@ -89,6 +89,12 @@
               "type": "string",
               "required": true
             },
+            "noHistory": {
+              "title": "Disable Eve History",
+              "type": "boolean",
+              "default": false,
+              "description": "Disable historical temperature or humidity logging in the Eve app."
+            },
             "type": {
               "title": "Accessory Type",
               "type": "string",

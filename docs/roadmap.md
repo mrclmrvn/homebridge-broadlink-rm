@@ -80,8 +80,7 @@ not verify Broadlink packets or real devices.
 - Validate explicit jam producers and physical recovery. Feedback faults/cancels
   software actions; it does not transmit motor stop/reversal or supply an interlock.
 - Validate power utilities, cycle reset assumptions and feedback polarity/freshness
-  against actual appliances and producers. Optional Eve history is excluded from
-  the current implementation scope by user decision.
+  against actual appliances and producers.
 
 ## Validation and release work
 

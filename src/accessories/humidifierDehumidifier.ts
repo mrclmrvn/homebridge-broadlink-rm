@@ -17,6 +17,7 @@ export class HumidifierDehumidifierAccessory extends FanAccessory {
 
   constructor(platform: BroadlinkRMPlatform, accessory: PlatformAccessory) {
     super(platform, accessory);
+    this.setupHistory();
     const C = platform.Characteristic;
     if (this.config.humidifierOnly && this.config.deHumidifierOnly) throw new Error('Choose either humidifierOnly or deHumidifierOnly');
     this.source = new SensorSource(this.config, () => this.getDevice());
@@ -137,6 +138,9 @@ export class HumidifierDehumidifierAccessory extends FanAccessory {
       }
       if (this.disposed) return;
       this.service.updateCharacteristic(this.platform.Characteristic.CurrentRelativeHumidity, humidity);
+      // Like the legacy callback, humidity history is independent of whether
+      // the appliance is currently active.
+      if (humidity !== 0) this.recordHistory({ humidity });
       await this.apply(this.target, this.low, this.high, humidity);
     } finally {
       await this.battery.update();

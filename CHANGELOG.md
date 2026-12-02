@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Restore Eve history for temperature and humidity accessories, with the legacy
+  `noHistory: true` opt-out.
 - Add platform settings (including `hideScanFrequencyButton` and
   `hideWelcomeMessage`) to the custom plugin config UI and schema.
 

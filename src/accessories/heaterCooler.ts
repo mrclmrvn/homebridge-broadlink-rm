@@ -23,6 +23,7 @@ export class HeaterCoolerAccessory extends TimedAccessory {
 
   constructor(platform: BroadlinkRMPlatform, accessory: PlatformAccessory) {
     super(platform, accessory);
+    this.setupHistory();
     const C = platform.Characteristic;
     const data = this.config.data || {};
     this.modes = ['heat', 'cool'].flatMap(key => data[key] && typeof data[key] === 'object' && !Array.isArray(data[key])
@@ -233,6 +234,7 @@ export class HeaterCoolerAccessory extends TimedAccessory {
     try {
       const value = await this.source.read('temperature');
       if (!this.disposed) this.service.updateCharacteristic(this.platform.Characteristic.CurrentTemperature, value);
+      if (value !== 0) this.recordHistory({ temp: value });
     } catch (error) {
       if (!this.disposed) this.service.updateCharacteristic(this.platform.Characteristic.CurrentTemperature, error as Error);
       throw error;

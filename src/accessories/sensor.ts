@@ -14,6 +14,7 @@ export class SensorAccessory extends TimedAccessory {
 
   constructor(platform: BroadlinkRMPlatform, accessory: PlatformAccessory) {
     super(platform, accessory);
+    this.setupHistory();
     const C = platform.Characteristic;
     this.humidityOnly = ['humiditysensor', 'humidity-sensor'].includes(String(this.config.type).toLowerCase());
     this.source = new SensorSource(this.config, () => this.getDevice());
@@ -50,6 +51,7 @@ export class SensorAccessory extends TimedAccessory {
       try {
         const value = await this.source.read(quantity);
         if (!this.disposed) this.service.updateCharacteristic(characteristic, value);
+        if (value !== 0) this.recordHistory(this.humidityOnly ? { humidity: value } : { temp: value });
       } catch (error) {
         if (!this.disposed) this.service.updateCharacteristic(characteristic, error as Error);
       }
@@ -57,6 +59,7 @@ export class SensorAccessory extends TimedAccessory {
         try {
           const value = await this.source.read('humidity');
           if (!this.disposed) this.humidityService.updateCharacteristic(C.CurrentRelativeHumidity, value);
+          if (value !== 0) this.recordHistory({ humidity: value });
         } catch (error) {
           if (!this.disposed) this.humidityService.updateCharacteristic(C.CurrentRelativeHumidity, error as Error);
         }

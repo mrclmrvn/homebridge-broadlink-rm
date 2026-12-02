@@ -37,6 +37,7 @@
   },
   "dependencies": {
     "@homebridge/plugin-ui-utils": "^2.3.1",
+    "fakegato-history": "^0.6.7",
     "mqtt": "^5.16.1"
   },
   "devDependencies": {
