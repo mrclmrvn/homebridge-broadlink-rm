@@ -74,4 +74,5 @@ checks and [version coverage](homebridge-compatibility.md) for exact runtimes.
 
 Remaining migration differences such as light power probes, broader state
 persistence and non-switch AC gates are tracked in the [roadmap](roadmap.md).
-Optional Eve history remains excluded by user decision.
+Eve history is available for temperature and humidity accessories; live Eve app
+verification remains outstanding.

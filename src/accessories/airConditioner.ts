@@ -34,6 +34,7 @@ export class AirConditionerAccessory extends TimedAccessory {
 
   constructor(platform: BroadlinkRMPlatform, accessory: PlatformAccessory) {
     super(platform, accessory);
+    this.setupHistory();
 
     this.minTemperature = this.config.minTemperature ?? 16;
     this.maxTemperature = this.config.maxTemperature ?? 30;
@@ -390,6 +391,7 @@ export class AirConditionerAccessory extends TimedAccessory {
     const C = this.platform.Characteristic;
     try {
       let temperature: number | undefined;
+      let humidity: number | undefined;
       try {
         temperature = await this.source.read('temperature');
         if (!this.disposed) this.service.updateCharacteristic(C.CurrentTemperature, temperature);
@@ -402,7 +404,7 @@ export class AirConditionerAccessory extends TimedAccessory {
       }
       if (!this.config.noHumidity && !this.source.temperatureOnly) {
         try {
-          const humidity = await this.source.read('humidity');
+          humidity = await this.source.read('humidity');
           if (this.disposed) return;
           this.humidityService ||= this.accessory.getService(this.platform.Service.HumiditySensor)
             || this.accessory.addService(this.platform.Service.HumiditySensor, `${this.name} Humidity`);
@@ -411,6 +413,11 @@ export class AirConditionerAccessory extends TimedAccessory {
         } catch (error) {
           if (!this.disposed) this.humidityService?.updateCharacteristic(C.CurrentRelativeHumidity, error as Error);
         }
+      }
+      // Legacy AC history records temperature and humidity together, and skips
+      // the initial zero temperature placeholder.
+      if (temperature !== undefined && temperature !== 0) {
+        this.recordHistory({ temp: temperature, humidity: this.config.noHumidity ? undefined : humidity });
       }
     } finally {
       await this.battery.update();

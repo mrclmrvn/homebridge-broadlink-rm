@@ -5,6 +5,7 @@ import { isIRCode } from '../helpers/irScheduler';
 import { compileCommands, type CommandStep } from '../helpers/commands';
 import type { SensorSource } from './sensorSource';
 import { stateKind, type StateFields } from '../helpers/state';
+import fakegatoHistory from 'fakegato-history';
 
 export abstract class BaseAccessory {
   protected readonly platform: BroadlinkRMPlatform;
@@ -16,6 +17,7 @@ export abstract class BaseAccessory {
   private readonly commandShutdown = new AbortController();
   private stateFields: StateFields = {};
   private stateDirty = false;
+  private historyService?: { addEntry(entry: Record<string, number>): void; log?: Logging };
 
   constructor(platform: BroadlinkRMPlatform, accessory: PlatformAccessory) {
     this.platform = platform;
@@ -43,6 +45,26 @@ export abstract class BaseAccessory {
 
   /** Release accessory-owned resources on platform shutdown or removal. */
   public dispose(): void { this.commandShutdown.abort(); }
+
+  /** Enable the legacy Eve history service for accessories with measurements. */
+  protected setupHistory(): void {
+    if (this.config.noHistory === true) return;
+    const HistoryService = fakegatoHistory(this.platform.api as any) as any;
+    // Preserve the legacy filename convention so existing history files are reused.
+    const filename = `RMPro_${this.name.replace(' ', '-')}_persist.json`;
+    const historyService = new HistoryService('room', this.accessory, { storage: 'fs', filename });
+    historyService.log = this.log;
+    this.historyService = historyService;
+  }
+
+  protected recordHistory(values: Record<string, number | undefined>): void {
+    if (!this.historyService) return;
+    const entry: Record<string, number> = { time: Math.round(Date.now() / 1000) };
+    for (const [key, value] of Object.entries(values)) {
+      if (typeof value === 'number' && Number.isFinite(value)) entry[key] = value;
+    }
+    if (Object.keys(entry).length > 1) this.historyService.addEntry(entry);
+  }
 
   /** Register only explicitly validated settings; derived classes may add fields. */
   protected restoreState(fields: StateFields): void {
