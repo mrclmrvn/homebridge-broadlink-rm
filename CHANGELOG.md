@@ -4,6 +4,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.0.11] — 2026-12-02
+
+### Fixed
+
+- Fix default fan speed when turning on a fan accessory.
+- Restore Fakegato Eve history support for temperature and humidity accessories
+  and guard setup against incomplete API mocks.
+
+### Changed
+
+- Bump `ws` from 8.22.1 to 8.23.1.
+
 ## [5.0.10] — 2026-12-02
 
 ### Added
