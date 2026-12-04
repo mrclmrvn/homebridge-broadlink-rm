@@ -316,9 +316,13 @@
       grid.className = 'broadlink-fields';
       const fields = addFields(grid, (names ?? [...remaining.keys()]).filter(name => remaining.has(name)));
       if (!fields.length) continue;
-      fieldset.append(legend, grid);
+      const note = title === 'Fan controls' ? document.createElement('p') : undefined;
+      if (note) note.className = 'form-text mb-3';
+      fieldset.append(legend);
+      if (note) fieldset.append(note);
+      fieldset.append(grid);
       panel.append(fieldset);
-      groups.push({ fieldset, fields });
+      groups.push({ fieldset, fields, note });
     }
   }
 
@@ -411,8 +415,18 @@
     for (const { field, visible } of settings.values()) {
       field.hidden = Boolean(visible && !visible({ accessories }, [selectedAccessory]));
     }
-    for (const { fieldset, fields } of groups) {
+    for (const { fieldset, fields, note } of groups) {
       fieldset.hidden = fields.every(field => field.hidden);
+      if (note) {
+        const accessory = accessories[selectedAccessory];
+        const type = String(accessory?.type || '').toLowerCase();
+        note.textContent = isAirConditioner(accessory)
+          ? 'To enable per-temperature fan control, define fanSpeedCodes in the Command Data JSON editor. Add codes for each mode, temperature, and fan speed you want to support.'
+          : type === 'heater-cooler'
+            ? 'For fan speed control, define rotationSpeedXX codes inside data in the Command Data JSON editor.'
+            : '';
+        note.hidden = !note.textContent;
+      }
     }
   }
 

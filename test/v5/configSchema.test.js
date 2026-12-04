@@ -143,18 +143,28 @@ test('command editor shows type-specific JSON examples and links to the sample c
   const { elements } = harness;
   const placeholder = elements.get('command-data-placeholder');
   const commandData = elements.get('command-data');
+  const fanControls = elements.get('settings-panel').children
+    .find(fieldset => fieldset.children[0].textContent === 'Fan controls');
+  const fanNote = fanControls.children[1];
 
   assert.equal(commandData.value, '');
   assert.match(commandData.placeholder, /"fanSpeedCodes"/);
   assert.match(placeholder.textContent, /"fanSpeedCodes"/);
+  assert.equal(fanNote.hidden, false);
+  assert.match(fanNote.textContent, /define fanSpeedCodes in the Command Data JSON editor/);
+  assert.match(fanNote.textContent, /codes for each mode, temperature, and fan speed/);
+  assert.doesNotMatch(fanNote.textContent, /optional/);
 
   elements.get('accessory-tab-1').click();
   assert.match(commandData.placeholder, /"rotationSpeed50"/);
   assert.doesNotMatch(commandData.placeholder, /"fanSpeedCodes"/);
+  assert.equal(fanNote.hidden, false);
+  assert.match(fanNote.textContent, /define rotationSpeedXX codes inside data/);
 
   elements.get('accessory-tab-2').click();
   assert.match(commandData.placeholder, /"on": "YOUR_ON_HEX"/);
   assert.doesNotMatch(commandData.placeholder, /"fanSpeedCodes"/);
+  assert.equal(fanNote.hidden, true);
 
   const page = readFileSync(require.resolve('../../homebridge-ui/public/index.html'), 'utf8');
   assert.match(page, /href="https:\/\/github\.com\/mrclmrvn\/homebridge-broadlink-rm\/blob\/master\/config-sample\.json"/);
