@@ -28,6 +28,18 @@
   #accessory-confirmation:not([hidden]) {
     display: flex;
   }
+  .command-data-placeholder {
+    position: absolute;
+    top: 0.5rem;
+    left: 4.5rem;
+    right: 0.75rem;
+    margin: 0;
+    overflow: hidden;
+    color: var(--bs-secondary-color, #6c757d);
+    font-size: 13px;
+    line-height: 19px;
+    pointer-events: none;
+  }
   @media (min-width: 576px) {
     .broadlink-fields {
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -76,13 +88,20 @@
       <div id="learned-code-status" class="form-text" role="status">Start the Learn IR accessory to capture a code.</div>
     </div>
     <label for="command-data" class="form-label">IR/RF command data (JSON)</label>
+    <p class="form-text">For more examples, see the
+      <a href="https://github.com/mrclmrvn/homebridge-broadlink-rm/blob/master/config-sample.json"
+        target="_blank" rel="noopener noreferrer">config-sample.json</a> in the GitHub repository.</p>
     <div class="form-check mb-2">
       <input id="command-wrap-lines" class="form-check-input" type="checkbox">
       <label class="form-check-label" for="command-wrap-lines">Wrap lines</label>
     </div>
-    <div id="command-editor" class="border rounded" style="height: 20rem" hidden></div>
+    <div class="position-relative">
+      <div id="command-editor" class="border rounded" style="height: 20rem" hidden></div>
+      <pre id="command-data-placeholder" class="command-data-placeholder font-monospace" aria-hidden="true" hidden></pre>
+    </div>
     <textarea id="command-data" name="data" data-kind="json" class="form-control font-monospace"
-      rows="10" spellcheck="false" autocomplete="off" aria-describedby="config-status"></textarea>
+      rows="10" spellcheck="false" autocomplete="off" aria-describedby="config-status"
+      placeholder='{"on":"YOUR_ON_HEX","off":"YOUR_OFF_HEX"}'></textarea>
   </div>
 </form>
 
