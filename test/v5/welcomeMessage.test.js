@@ -23,6 +23,7 @@ test('the startup welcome banner is shown when hideWelcomeMessage is false or un
     const messages = createPlatform(t, setting);
     assert.ok(messages.some(message => message.includes(`Welcome to version ${pluginVersion}`)));
     assert.ok(messages.some(message => message.includes('github.com/mrclmrvn/homebridge-broadlink-rm/blob/master/CHANGELOG.md')));
+    assert.ok(messages.some(message => message.includes('http://paypal.me/mrclmrvn')));
   }
 });
 

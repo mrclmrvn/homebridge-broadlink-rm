@@ -69,6 +69,8 @@ export class BroadlinkRMPlatform implements DynamicPlatformPlugin {
     this.log.info('** ');
     this.log.info('** Find out what is in the latest release here: https://github.com/mrclmrvn/homebridge-broadlink-rm/blob/master/CHANGELOG.md');
     this.log.info('** ');
+    this.log.info('** If you find this plugin useful, you can buy me a drink on PayPal to support its continued development: http://paypal.me/mrclmrvn');
+    this.log.info('** ');
     this.log.info('**');
     this.log.info('** You can disable this message by adding "hideWelcomeMessage": true to the config.');
     this.log.info('**');
