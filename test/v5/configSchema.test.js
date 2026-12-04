@@ -121,7 +121,7 @@ test('configuration hides unrelated settings for each accessory type', () => {
   const cases = [
     ['fan', ['speedSteps', 'speedCycle', 'enableAutoOff', 'pingIPAddress'], ['minTemperature', 'temperatureFilePath', 'closedSensor', 'lockSensor', 'defaultBrightness']],
     ['heater-cooler', ['minTemperature', 'temperatureUnits', 'heatingThresholdTemperature', 'mqttTopic'], ['closedSensor', 'lockSensor', 'speedCycle', 'coolOnly', 'humidifierThreshold']],
-    ['air-conditioner', ['coolOnly', 'defaultCoolTemperature', 'autoCoolTemperature', 'humidityFilePath'], ['closedSensor', 'jamSensor', 'temperatureUnits', 'speedCycle']],
+    ['air-conditioner', ['coolOnly', 'defaultCoolTemperature', 'autoCoolTemperature', 'humidityFilePath', 'fanSpeedCodes', 'defaultRotationSpeed', 'fanStepSize'], ['closedSensor', 'jamSensor', 'temperatureUnits', 'speedCycle']],
     ['garage-door-opener', ['closedSensor', 'openSensor', 'obstructionSensor', 'jamSensor', 'autoCloseDelay'], ['lockSensor', 'minTemperature', 'speedSteps', 'mqttTopic']],
     ['lock', ['lockSensor', 'jamSensor', 'autoLockDelay'], ['closedSensor', 'obstructionSensor', 'openDuration', 'minTemperature']],
     ['window-covering', ['totalDurationOpen', 'initialPosition', 'allowResend'], ['closedSensor', 'lockDuration', 'speedSteps']],
