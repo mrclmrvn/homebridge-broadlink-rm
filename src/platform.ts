@@ -14,6 +14,8 @@ import { PLATFORM_NAME, PLUGIN_NAME } from './settings';
 import { DeviceManager } from './deviceManager';
 import { createAccessoryInstance, BaseAccessory } from './accessories';
 
+const pluginVersion: string = require('../package.json').version;
+
 export class BroadlinkRMPlatform implements DynamicPlatformPlugin {
   public readonly Service: typeof Service;
   public readonly Characteristic: typeof Characteristic;
@@ -42,6 +44,7 @@ export class BroadlinkRMPlatform implements DynamicPlatformPlugin {
     this.deviceManager = new DeviceManager(this.log);
 
     this.log.info(`[${PLATFORM_NAME}] Initializing Broadlink RM v5 platform...`);
+    this.showWelcomeMessage();
 
     this.api.on('didFinishLaunching', async () => {
       await this.initDevicesAndAccessories();
@@ -52,6 +55,25 @@ export class BroadlinkRMPlatform implements DynamicPlatformPlugin {
       for (const instance of this.instances.values()) instance.dispose();
       this.deviceManager.closeAll();
     });
+  }
+
+  private showWelcomeMessage(): void {
+    if ((this.config as PlatformConfig & { hideWelcomeMessage?: boolean }).hideWelcomeMessage) {
+      this.log.info(`Running Homebridge Broadlink RM Plugin version ${pluginVersion}`);
+      return;
+    }
+
+    this.log.info('');
+    this.log.info('**************************************************************************************************************');
+    this.log.info(`** Welcome to version ${pluginVersion} of the Homebridge Broadlink RM Plugin!`);
+    this.log.info('** ');
+    this.log.info('** Find out what is in the latest release here: https://github.com/mrclmrvn/homebridge-broadlink-rm/blob/master/CHANGELOG.md');
+    this.log.info('** ');
+    this.log.info('**');
+    this.log.info('** You can disable this message by adding "hideWelcomeMessage": true to the config.');
+    this.log.info('**');
+    this.log.info('**************************************************************************************************************');
+    this.log.info('');
   }
 
   /**
