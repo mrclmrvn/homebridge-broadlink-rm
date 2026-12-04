@@ -12,6 +12,7 @@
   const status = document.getElementById('config-status');
   const commandData = document.getElementById('command-data');
   const commandEditorHost = document.getElementById('command-editor');
+  const commandDataPlaceholder = document.getElementById('command-data-placeholder');
   const commandWrapLines = document.getElementById('command-wrap-lines');
   const learnedCodePanel = document.getElementById('learned-code-panel');
   const learnedCode = document.getElementById('learned-code');
@@ -315,9 +316,13 @@
       grid.className = 'broadlink-fields';
       const fields = addFields(grid, (names ?? [...remaining.keys()]).filter(name => remaining.has(name)));
       if (!fields.length) continue;
-      fieldset.append(legend, grid);
+      const note = title === 'Fan controls' ? document.createElement('p') : undefined;
+      if (note) note.className = 'form-text mb-3';
+      fieldset.append(legend);
+      if (note) fieldset.append(note);
+      fieldset.append(grid);
       panel.append(fieldset);
-      groups.push({ fieldset, fields });
+      groups.push({ fieldset, fields, note });
     }
   }
 
@@ -363,9 +368,11 @@
       commandEditor.onDidChangeModelContent(() => {
         if (switchingAccessory) return;
         commandData.value = commandEditor.getValue();
+        updateCommandPlaceholder(accessories[selectedAccessory]);
         commandData.dispatchEvent(new Event('input', { bubbles: true }));
       });
       commandData.classList.add('d-none');
+      updateCommandPlaceholder(accessories[selectedAccessory]);
     } catch {
       commandEditor?.dispose();
       commandEditor = undefined;
@@ -408,8 +415,18 @@
     for (const { field, visible } of settings.values()) {
       field.hidden = Boolean(visible && !visible({ accessories }, [selectedAccessory]));
     }
-    for (const { fieldset, fields } of groups) {
+    for (const { fieldset, fields, note } of groups) {
       fieldset.hidden = fields.every(field => field.hidden);
+      if (note) {
+        const accessory = accessories[selectedAccessory];
+        const type = String(accessory?.type || '').toLowerCase();
+        note.textContent = isAirConditioner(accessory)
+          ? 'To enable per-temperature fan control, define fanSpeedCodes in the Command Data JSON editor. Add codes for each mode, temperature, and fan speed you want to support.'
+          : type === 'heater-cooler'
+            ? 'For fan speed control, define rotationSpeedXX codes inside data in the Command Data JSON editor.'
+            : '';
+        note.hidden = !note.textContent;
+      }
     }
   }
 
@@ -417,9 +434,61 @@
     return ['air-conditioner', 'airconditioner'].includes(String(accessory?.type || '').toLowerCase());
   }
 
+  function exampleCommandData(accessory) {
+    const type = String(accessory?.type || '').toLowerCase();
+    if (isAirConditioner(accessory)) {
+      return {
+        data: {
+          on: 'YOUR_ON_HEX',
+          off: 'YOUR_OFF_HEX',
+          temperature25: 'YOUR_COOL_25_HEX'
+        },
+        fanSpeedCodes: {
+          cool: { 25: { 100: 'YOUR_COOL_25_FAN_100_HEX' } }
+        }
+      };
+    }
+    if (type === 'heater-cooler') {
+      return {
+        heat: {
+          on: 'YOUR_HEAT_ON_HEX',
+          off: 'YOUR_HEAT_OFF_HEX',
+          temperatureCodes: {
+            18: { rotationSpeed50: 'YOUR_HEAT_18_FAN_50_HEX', rotationSpeed100: 'YOUR_HEAT_18_FAN_100_HEX' }
+          }
+        },
+        cool: {
+          on: 'YOUR_COOL_ON_HEX',
+          off: 'YOUR_COOL_OFF_HEX',
+          temperatureCodes: {
+            24: { rotationSpeed50: 'YOUR_COOL_24_FAN_50_HEX', rotationSpeed100: 'YOUR_COOL_24_FAN_100_HEX' }
+          }
+        }
+      };
+    }
+    if (type === 'fan' || type === 'fanv1') {
+      return {
+        on: 'YOUR_ON_HEX',
+        off: 'YOUR_OFF_HEX',
+        fanSpeed33: 'YOUR_LOW_HEX',
+        fanSpeed66: 'YOUR_MEDIUM_HEX',
+        fanSpeed99: 'YOUR_HIGH_HEX'
+      };
+    }
+    return { on: 'YOUR_ON_HEX', off: 'YOUR_OFF_HEX' };
+  }
+
+  function updateCommandPlaceholder(accessory) {
+    const example = JSON.stringify(exampleCommandData(accessory), null, 2);
+    commandData.placeholder = example;
+    commandDataPlaceholder.textContent = example;
+    commandDataPlaceholder.hidden = !commandEditor || commandData.value.trim() !== '';
+  }
+
   function commandDataValue(accessory) {
     if (!accessory) return undefined;
     if (!isAirConditioner(accessory)) return accessory.data;
+    if (accessory.data === undefined && accessory.fanSpeedCodes === undefined) return undefined;
     const value = {};
     if (accessory.data !== undefined) value.data = accessory.data;
     if (accessory.fanSpeedCodes !== undefined) value.fanSpeedCodes = accessory.fanSpeedCodes;
@@ -437,6 +506,7 @@
         switchingAccessory = false;
       }
     }
+    updateCommandPlaceholder(accessory);
   }
 
   function parseAirConditionerCommandData(value, accessory) {
@@ -694,6 +764,7 @@
     const accessory = accessories[selectedAccessory];
     const name = target.name;
     if (controls.get(name) !== target) return;
+    if (name === 'data') updateCommandPlaceholder(accessory);
     if (newAccessories.has(accessory)) editedNewAccessories.add(accessory);
     const edit = ++revision;
     homebridge.disableSaveButton();
@@ -723,6 +794,7 @@
       return;
     }
 
+    updateCommandPlaceholder(accessory);
     updateFieldVisibility();
     void refreshLearnedCode();
     tabs[selectedAccessory].textContent = accessory.name || accessory.type || 'Unnamed accessory';

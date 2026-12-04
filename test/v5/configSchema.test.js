@@ -13,7 +13,7 @@ function visible(field, type, index = 0) {
   return new Function('model', 'arrayIndices', condition.functionBody)({ accessories }, [index]);
 }
 
-async function loadConfigEditor(config) {
+async function loadConfigEditor(config, commandEditorFactory) {
   const script = readFileSync(require.resolve('../../homebridge-ui/public/plugin-config.js'), 'utf8');
   const elements = new Map();
   let staged;
@@ -37,13 +37,15 @@ async function loadConfigEditor(config) {
           if (child.id) elements.set(child.id, child);
         }
       },
-      insertBefore(child) { this.append(child); }
+      insertBefore(child) { this.append(child); },
+      dispatchEvent() {},
     };
   }
 
   for (const id of [
     'platform-fields', 'accessory-tabs', 'add-accessory', 'settings-tab', 'data-tab', 'settings-panel', 'data-panel',
     'accessory-settings', 'accessory-fields', 'config-status', 'command-data', 'command-editor',
+    'command-data-placeholder',
     'command-wrap-lines', 'delete-accessory', 'cancel-accessory', 'accessory-confirmation',
     'accessory-confirmation-message', 'confirm-accessory-action', 'dismiss-accessory-action', 'field-disabled',
     'learned-code-panel', 'learned-code', 'learned-code-status', 'copy-learned-code'
@@ -56,6 +58,8 @@ async function loadConfigEditor(config) {
   await runInNewContext(script, {
     document: { getElementById: id => elements.get(id), createElement: element },
     window: { addEventListener() {} },
+    Event: function Event(type) { this.type = type; },
+    createBroadlinkCommandEditor: commandEditorFactory,
     setInterval() { return 1; },
     clearInterval() {},
     Option: function Option(text, value) { this.text = text; this.value = String(value); },
@@ -117,6 +121,60 @@ test('Plugin Config exposes and stages platform visibility and rediscovery setti
   expected[0].rediscoveryInterval = 0;
   assert.deepEqual(harness.staged, expected);
   assert.equal(harness.canSave, true);
+});
+
+test('command editor shows type-specific JSON examples and links to the sample config', async () => {
+  const commandEditor = {
+    updateOptions() {},
+    onDidChangeModelContent(listener) { this.onContentChange = listener; },
+    setValue(value) { this.value = value; },
+    getValue() { return this.value; }
+  };
+  const harness = await loadConfigEditor([{
+    platform: 'BroadlinkRM',
+    hideLearnButton: true,
+    hideScanFrequencyButton: true,
+    accessories: [
+      { name: 'AC', type: 'airconditioner' },
+      { name: 'Heater Cooler', type: 'heater-cooler' },
+      { name: 'Switch', type: 'switch' }
+    ]
+  }], () => commandEditor);
+  const { elements } = harness;
+  const placeholder = elements.get('command-data-placeholder');
+  const commandData = elements.get('command-data');
+  const fanControls = elements.get('settings-panel').children
+    .find(fieldset => fieldset.children[0].textContent === 'Fan controls');
+  const fanNote = fanControls.children[1];
+
+  assert.equal(commandData.value, '');
+  assert.match(commandData.placeholder, /"fanSpeedCodes"/);
+  assert.match(placeholder.textContent, /"fanSpeedCodes"/);
+  assert.equal(fanNote.hidden, false);
+  assert.match(fanNote.textContent, /define fanSpeedCodes in the Command Data JSON editor/);
+  assert.match(fanNote.textContent, /codes for each mode, temperature, and fan speed/);
+  assert.doesNotMatch(fanNote.textContent, /optional/);
+
+  elements.get('accessory-tab-1').click();
+  assert.match(commandData.placeholder, /"rotationSpeed50"/);
+  assert.doesNotMatch(commandData.placeholder, /"fanSpeedCodes"/);
+  assert.equal(fanNote.hidden, false);
+  assert.match(fanNote.textContent, /define rotationSpeedXX codes inside data/);
+
+  elements.get('accessory-tab-2').click();
+  assert.match(commandData.placeholder, /"on": "YOUR_ON_HEX"/);
+  assert.doesNotMatch(commandData.placeholder, /"fanSpeedCodes"/);
+  assert.equal(fanNote.hidden, true);
+
+  const page = readFileSync(require.resolve('../../homebridge-ui/public/index.html'), 'utf8');
+  assert.match(page, /href="https:\/\/github\.com\/mrclmrvn\/homebridge-broadlink-rm\/blob\/master\/config-sample\.json"/);
+
+  elements.get('data-tab').click();
+  await new Promise(setImmediate);
+  assert.equal(placeholder.hidden, false);
+  commandEditor.value = '{"on":"YOUR_ON_HEX"}';
+  commandEditor.onContentChange();
+  assert.equal(placeholder.hidden, true);
 });
 
 test('configuration hides unrelated settings for each accessory type', () => {
@@ -204,7 +262,7 @@ test('Plugin Config stages accessory edits without dropping command maps or othe
     };
   }
 
-  for (const id of ['platform-fields', 'accessory-tabs', 'add-accessory', 'settings-tab', 'data-tab', 'settings-panel', 'data-panel', 'accessory-settings', 'accessory-fields', 'config-status', 'command-data', 'command-wrap-lines', 'delete-accessory', 'cancel-accessory', 'accessory-confirmation', 'accessory-confirmation-message', 'confirm-accessory-action', 'dismiss-accessory-action', 'field-disabled', 'learned-code-panel', 'learned-code', 'learned-code-status', 'copy-learned-code']) {
+  for (const id of ['platform-fields', 'accessory-tabs', 'add-accessory', 'settings-tab', 'data-tab', 'settings-panel', 'data-panel', 'accessory-settings', 'accessory-fields', 'config-status', 'command-data', 'command-data-placeholder', 'command-wrap-lines', 'delete-accessory', 'cancel-accessory', 'accessory-confirmation', 'accessory-confirmation-message', 'confirm-accessory-action', 'dismiss-accessory-action', 'field-disabled', 'learned-code-panel', 'learned-code', 'learned-code-status', 'copy-learned-code']) {
     elements.set(id, element());
   }
   const data = elements.get('command-data');
