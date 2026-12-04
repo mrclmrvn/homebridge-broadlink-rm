@@ -4,6 +4,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.0.12-beta.3] — 2026-12-04
+
+### Added
+
+- Restore the v5 startup welcome banner with release notes and PayPal support
+  links, respecting `hideWelcomeMessage`.
+- Add type-aware JSON examples and a sample configuration link to the Command
+  Data editor, with guidance for air-conditioner and HeaterCooler fan codes.
+
+### Changed
+
+- Use HTTPS for the PayPal support link.
+
 ## [5.0.12-beta.2] — 2026-12-04
 
 ### Changed
