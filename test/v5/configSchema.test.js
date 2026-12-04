@@ -219,7 +219,7 @@ test('Plugin Config stages accessory edits without dropping command maps or othe
       { name: 'AC', type: 'air-conditioner', defaultCoolTemperature: 24, data: {
         temperature16: { 'pseudo-mode': 'cool', data: '2600' },
         temperature17: ['2601', { data: '2602', sendCount: 2 }]
-      } },
+      }, fanSpeedCodes: { cool: { 16: { 20: 'fan20', 100: 'fan100' } } } },
       { name: 'Fan', type: 'fan', data: { fanSpeed33: '2603' } },
       { name: 'Switch', type: 'SWITCH', data: '2604' }
     ]
@@ -250,7 +250,13 @@ test('Plugin Config stages accessory edits without dropping command maps or othe
   assert.equal(type.value, 'air-conditioner');
   assert.deepEqual(type.options.slice(1).map(({ text, value }) => [text, value]),
     fields.type.oneOf.map(({ title, enum: [value] }) => [title, value]));
-  assert.deepEqual(JSON.parse(data.value), original[0].accessories[0].data);
+  assert.deepEqual(JSON.parse(data.value), {
+    data: original[0].accessories[0].data,
+    fanSpeedCodes: original[0].accessories[0].fanSpeedCodes
+  });
+  assert.equal(elements.get('field-fanSpeedCodes'), undefined);
+  assert.equal(elements.get('field-defaultRotationSpeed').parentElement.hidden, false);
+  assert.equal(elements.get('field-fanStepSize').parentElement.hidden, false);
   assert.equal(elements.get('field-speedSteps').parentElement.hidden, true);
   assert.equal(elements.get('field-autoCoolTemperature').parentElement.hidden, false);
   assert.equal(elements.get('field-autoCoolTemperature').value, '');
@@ -270,6 +276,10 @@ test('Plugin Config stages accessory edits without dropping command maps or othe
   elements.get('data-tab').click();
   assert.equal(elements.get('settings-panel').hidden, true);
   assert.equal(elements.get('data-panel').hidden, false);
+  assert.deepEqual(JSON.parse(data.value), {
+    data: original[0].accessories[0].data,
+    fanSpeedCodes: original[0].accessories[0].fanSpeedCodes
+  });
   data.value = '{';
   form.input({ target: data });
   assert.equal(canSave, false);
@@ -279,11 +289,16 @@ test('Plugin Config stages accessory edits without dropping command maps or othe
   assert.equal(data.value, '{');
 
   edited[0].accessories[0].data.temperature16.data = '2605';
-  data.value = JSON.stringify(edited[0].accessories[0].data);
+  edited[0].accessories[0].fanSpeedCodes.cool[16][20] = 'fan20-updated';
+  data.value = JSON.stringify({
+    data: edited[0].accessories[0].data,
+    fanSpeedCodes: edited[0].accessories[0].fanSpeedCodes
+  });
   form.input({ target: data });
   await new Promise(setImmediate);
   assert.equal(canSave, true);
   assert.deepEqual(staged, edited);
+
   elements.get('accessory-tab-1').click();
   assert.equal(elements.get('accessory-tab-1')['aria-selected'], 'true');
   assert.equal(elements.get('settings-panel').hidden, false);

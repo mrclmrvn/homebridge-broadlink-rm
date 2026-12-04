@@ -73,6 +73,10 @@ different fan speed. The `auto` key is the fan's Auto setting, distinct from the
 AC's HVAC Auto mode. Fan speed is saved while the AC is off and applied on the
 next activation. Structured command sequences are also supported.
 
+In Plugin Config, the Command data tab shows `data` and `fanSpeedCodes` together
+in one JSON object. The editor saves them back as separate accessory settings;
+the default fan speed and fan speed step remain in the Settings tab.
+
 ## Mode and temperature selection
 
 `coolOnly` restricts operating modes to Off/Cool.
