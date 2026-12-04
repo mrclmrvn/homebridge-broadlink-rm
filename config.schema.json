@@ -829,21 +829,42 @@
               }
             },
             "defaultRotationSpeed": {
-              "title": "HeaterCooler Default Fan Speed (%)",
+              "title": "Default Fan Speed (%)",
               "type": "number",
               "minimum": 0,
               "maximum": 100,
               "condition": {
-                "functionBody": "var accessory = model && model.accessories && model.accessories[arrayIndices[0]]; return !!accessory && [\"heater-cooler\"].includes(String(accessory.type || \"\").toLowerCase());"
+                "functionBody": "var accessory = model && model.accessories && model.accessories[arrayIndices[0]]; return !!accessory && [\"air-conditioner\", \"airconditioner\", \"heater-cooler\"].includes(String(accessory.type || \"\").toLowerCase());"
               }
             },
             "fanStepSize": {
-              "title": "HeaterCooler Fan Speed Step (%)",
+              "title": "Fan Speed Step (%)",
               "type": "number",
               "minimum": 1,
               "maximum": 100,
               "condition": {
-                "functionBody": "var accessory = model && model.accessories && model.accessories[arrayIndices[0]]; return !!accessory && [\"heater-cooler\"].includes(String(accessory.type || \"\").toLowerCase());"
+                "functionBody": "var accessory = model && model.accessories && model.accessories[arrayIndices[0]]; return !!accessory && [\"air-conditioner\", \"airconditioner\", \"heater-cooler\"].includes(String(accessory.type || \"\").toLowerCase());"
+              }
+            },
+            "fanSpeedCodes": {
+              "title": "Air Conditioner Fan Speed Codes",
+              "type": "object",
+              "description": "Full IR/RF command codes grouped by HVAC mode, target temperature, then fan percentage. Use an optional auto key for Auto fan mode.",
+              "additionalProperties": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": [
+                      "string",
+                      "array",
+                      "object"
+                    ]
+                  }
+                }
+              },
+              "condition": {
+                "functionBody": "var accessory = model && model.accessories && model.accessories[arrayIndices[0]]; return !!accessory && [\"air-conditioner\", \"airconditioner\"].includes(String(accessory.type || \"\").toLowerCase());"
               }
             },
             "mqttURL": {

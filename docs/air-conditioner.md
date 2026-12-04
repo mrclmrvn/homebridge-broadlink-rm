@@ -35,6 +35,44 @@ The complete selected command plan is validated before any transmission, with
 one aggregate 10000-step limit. User-defined arrays retain their default 0.1-second
 gaps inside each command leaf, independently of On/mode stage delays.
 
+## Fan speed codes
+
+`fanSpeedCodes` adds a linked HomeKit Fanv2 service to this same AC accessory
+when per-temperature speed codes are configured. It does not require another
+accessory entry. HomeKit may display the linked fan controls separately from the
+Thermostat tile. Each numeric key is a RotationSpeed percentage; the optional
+`auto` key enables the fan Auto/Manual selector.
+
+```json
+{
+  "name": "Cooling Unit",
+  "type": "air-conditioner",
+  "defaultRotationSpeed": 100,
+  "fanStepSize": 20,
+  "fanSpeedCodes": {
+    "cool": {
+      "16": {
+        "auto": "FULL_FRAME_COOL_16_AUTO_FAN",
+        "20": "FULL_FRAME_COOL_16_FAN_STEP_1",
+        "40": "FULL_FRAME_COOL_16_FAN_STEP_2",
+        "60": "FULL_FRAME_COOL_16_FAN_STEP_3",
+        "80": "FULL_FRAME_COOL_16_FAN_STEP_4",
+        "100": "FULL_FRAME_COOL_16_FAN_STEP_5"
+      }
+    }
+  }
+}
+```
+
+Provide entries for every mode, temperature, and fan setting you intend to use.
+Each code must represent the complete AC state, including its operating mode,
+target temperature, and fan setting. When this map is configured, its selected
+code replaces the normal mode/temperature command for that request. Missing
+combinations fail before transmission rather than silently using a code with a
+different fan speed. The `auto` key is the fan's Auto setting, distinct from the
+AC's HVAC Auto mode. Fan speed is saved while the AC is off and applied on the
+next activation. Structured command sequences are also supported.
+
 ## Mode and temperature selection
 
 `coolOnly` restricts operating modes to Off/Cool.

@@ -12,6 +12,7 @@ function fixture(t, type, options = {}) {
     TemperatureDisplayUnits: { CELSIUS: 0, FAHRENHEIT: 1 },
     StatusLowBattery: { BATTERY_LEVEL_NORMAL: 0, BATTERY_LEVEL_LOW: 1 },
     Active: { INACTIVE: 0, ACTIVE: 1 },
+    TargetFanState: { MANUAL: 0, AUTO: 1 },
     RotationDirection: { CLOCKWISE: 0, COUNTER_CLOCKWISE: 1 },
     SwingMode: { SWING_DISABLED: 0, SWING_ENABLED: 1 },
     TargetAirPurifierState: { MANUAL: 0, AUTO: 1 },
