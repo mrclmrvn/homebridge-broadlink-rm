@@ -86,9 +86,9 @@
 
   const platformSettings = [
     ['disableDiscovery', 'Disable UDP Auto-Discovery', 'boolean', 'Disable automatic local network discovery.'],
+    ['rediscoveryInterval', 'Rediscovery interval (minutes)', 'number', 'Repeat UDP discovery after this interval, including with configured hosts. Set to 0 to disable scheduled scans.'],
     ['hideScanFrequencyButton', 'Hide Scan Frequency Button', 'boolean', 'Do not add the Scan Frequency learning accessory automatically.'],
-    ['hideWelcomeMessage', 'Hide Welcome Message', 'boolean', 'Hide the startup welcome message.'],
-    ['rediscoveryInterval', 'Rediscovery interval (minutes)', 'number', 'Repeat UDP discovery after this interval, including with configured hosts. Set to 0 to disable scheduled scans.']
+    ['hideWelcomeMessage', 'Hide Welcome Message', 'boolean', 'Hide the startup welcome message.']
   ];
 
   function addPlatformSettings(block) {
@@ -399,14 +399,7 @@
       else control.value = name === 'data' || setting?.structured ? JSON.stringify(value, null, 2) : String(value);
       control.removeAttribute('aria-invalid');
     }
-    if (commandEditor) {
-      switchingAccessory = true;
-      try {
-        commandEditor.setValue(commandData.value);
-      } finally {
-        switchingAccessory = false;
-      }
-    }
+    syncCommandData(accessory);
     updateFieldVisibility();
     void refreshLearnedCode();
   }
@@ -418,6 +411,68 @@
     for (const { fieldset, fields } of groups) {
       fieldset.hidden = fields.every(field => field.hidden);
     }
+  }
+
+  function isAirConditioner(accessory) {
+    return ['air-conditioner', 'airconditioner'].includes(String(accessory?.type || '').toLowerCase());
+  }
+
+  function commandDataValue(accessory) {
+    if (!accessory) return undefined;
+    if (!isAirConditioner(accessory)) return accessory.data;
+    const value = {};
+    if (accessory.data !== undefined) value.data = accessory.data;
+    if (accessory.fanSpeedCodes !== undefined) value.fanSpeedCodes = accessory.fanSpeedCodes;
+    return value;
+  }
+
+  function syncCommandData(accessory) {
+    const value = commandDataValue(accessory);
+    commandData.value = value === undefined ? '' : JSON.stringify(value, null, 2);
+    if (commandEditor) {
+      switchingAccessory = true;
+      try {
+        commandEditor.setValue(commandData.value);
+      } finally {
+        switchingAccessory = false;
+      }
+    }
+  }
+
+  function parseAirConditionerCommandData(value, accessory) {
+    if (value === undefined) {
+      return { data: undefined, fanSpeedCodes: undefined, updateFanSpeedCodes: true };
+    }
+
+    const isObject = value !== null && typeof value === 'object' && !Array.isArray(value);
+    const hasData = isObject && Object.prototype.hasOwnProperty.call(value, 'data');
+    const hasFanSpeedCodes = isObject && Object.prototype.hasOwnProperty.call(value, 'fanSpeedCodes');
+    if (!hasData && !hasFanSpeedCodes) {
+      return { data: value, fanSpeedCodes: accessory.fanSpeedCodes, updateFanSpeedCodes: false };
+    }
+
+    const extraKeys = Object.keys(value).filter(key => key !== 'data' && key !== 'fanSpeedCodes');
+    if (extraKeys.length) {
+      throw new Error('Air-conditioner command JSON only accepts "data" and "fanSpeedCodes" at the top level.');
+    }
+
+    if (hasData) {
+      const data = value.data;
+      const type = data === null ? 'null' : Array.isArray(data) ? 'array' : typeof data;
+      if (!properties.data.type.includes(type)) {
+        throw new Error('Command data requires JSON of type ' + properties.data.type.join(' or ') + '.');
+      }
+    }
+    if (hasFanSpeedCodes && (!value.fanSpeedCodes || typeof value.fanSpeedCodes !== 'object'
+      || Array.isArray(value.fanSpeedCodes))) {
+      throw new Error('Air Conditioner Fan Speed Codes must be a JSON object.');
+    }
+
+    return {
+      data: hasData ? value.data : undefined,
+      fanSpeedCodes: hasFanSpeedCodes ? value.fanSpeedCodes : undefined,
+      updateFanSpeedCodes: true
+    };
   }
 
   function fieldValue(control) {
@@ -545,7 +600,10 @@
 
   const selectSection = bindTabs(sectionTabs, index => {
     sections.forEach((section, position) => { section.hidden = position !== index; });
-    if (index === 1) void showCommandEditor();
+    if (index === 1) {
+      if (!errors.has('data')) syncCommandData(accessories[selectedAccessory]);
+      void showCommandEditor();
+    }
     return true;
   });
   const selectAccessory = bindTabs(tabs, index => {
@@ -641,8 +699,27 @@
     homebridge.disableSaveButton();
     try {
       const value = fieldValue(target);
-      if (value === undefined) delete accessory[name];
-      else accessory[name] = value;
+      if (name === 'data' && isAirConditioner(accessory)) {
+        const command = parseAirConditionerCommandData(value, accessory);
+        if (command.data === undefined) delete accessory.data;
+        else accessory.data = command.data;
+        if (command.updateFanSpeedCodes) {
+          if (command.fanSpeedCodes === undefined) delete accessory.fanSpeedCodes;
+          else accessory.fanSpeedCodes = command.fanSpeedCodes;
+          const fanSpeedCodes = controls.get('fanSpeedCodes');
+          if (fanSpeedCodes) {
+            fanSpeedCodes.value = command.fanSpeedCodes === undefined
+              ? ''
+              : JSON.stringify(command.fanSpeedCodes, null, 2);
+            fanSpeedCodes.removeAttribute('aria-invalid');
+          }
+          errors.delete('fanSpeedCodes');
+        }
+      } else {
+        if (value === undefined) delete accessory[name];
+        else accessory[name] = value;
+        if (name === 'fanSpeedCodes' && !errors.has('data')) syncCommandData(accessory);
+      }
       errors.delete(name);
       target.removeAttribute('aria-invalid');
     } catch (error) {
