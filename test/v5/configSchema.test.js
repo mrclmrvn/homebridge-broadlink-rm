@@ -88,6 +88,8 @@ test('Plugin Config exposes and stages platform visibility and rediscovery setti
   const { elements } = harness;
   const platformFields = elements.get('platform-fields');
   assert.equal(platformFields.children.length, 4);
+  assert.equal(platformFields.children[0].children[0].children[1].textContent, 'Disable UDP Auto-Discovery');
+  assert.equal(platformFields.children[1].children[0].textContent, 'Rediscovery interval (minutes)');
   assert.equal(elements.get('platform-hideScanFrequencyButton').checked, false);
   assert.equal(elements.get('platform-hideWelcomeMessage').checked, false);
   assert.equal(elements.get('platform-disableDiscovery').checked, false);
