@@ -114,6 +114,35 @@ test('learned-code field starts empty and clears on accessory changes', async ()
   assert.equal(learnedCode.value, '');
 });
 
+test('Command Data tab is hidden for learning and RF scan accessories', async () => {
+  const harness = await loadConfigEditor([{
+    platform: 'BroadlinkRM',
+    hideLearnButton: true,
+    hideScanFrequencyButton: true,
+    accessories: [
+      { name: 'Switch', type: 'switch' },
+      { name: 'Learn IR', type: 'learn-ir' },
+      { name: 'Scan Frequency', type: 'learn-code', scanFrequency: true },
+      { name: 'Learn RF', type: 'learn-rf' }
+    ]
+  }]);
+  const { elements } = harness;
+  const dataTab = elements.get('data-tab');
+  const settingsPanel = elements.get('settings-panel');
+  const dataPanel = elements.get('data-panel');
+
+  dataTab.click();
+  for (const index of [1, 2, 3]) {
+    elements.get('accessory-tab-' + index).click();
+    assert.equal(dataTab.hidden, true);
+    assert.equal(settingsPanel.hidden, false);
+    assert.equal(dataPanel.hidden, true);
+  }
+
+  elements.get('accessory-tab-0').click();
+  assert.equal(dataTab.hidden, false);
+});
+
 test('Plugin Config exposes and stages platform visibility and rediscovery settings', async () => {
   const samplePlatform = require('../../config-sample.json').platforms[0];
   assert.equal(samplePlatform.disableDiscovery, false);
@@ -136,7 +165,8 @@ test('Plugin Config exposes and stages platform visibility and rediscovery setti
   assert.equal(elements.get('platform-hideScanFrequencyButton').checked, false);
   assert.equal(elements.get('platform-hideWelcomeMessage').checked, false);
   assert.equal(elements.get('platform-disableDiscovery').checked, false);
-  assert.equal(elements.get('platform-disableDiscovery').parentElement.className, 'form-check');
+  assert.equal(elements.get('platform-disableDiscovery').parentElement.className,
+    'form-check d-flex align-items-center gap-2 ps-0');
   assert.equal(elements.get('platform-disableDiscovery').parentElement.children[1].textContent, 'Disable UDP Auto-Discovery');
   assert.equal(elements.get('platform-rediscoveryInterval').value, '60');
 

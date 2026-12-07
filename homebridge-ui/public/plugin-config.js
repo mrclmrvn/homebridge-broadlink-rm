@@ -339,6 +339,7 @@
 
   function bindTabs(buttons, activate) {
     function select(index) {
+      if (buttons[index]?.hidden) return false;
       if (!activate(index)) return false;
       buttons.forEach((button, position) => {
         const active = position === index;
@@ -424,13 +425,16 @@
   }
 
   function updateFieldVisibility() {
+    const accessory = accessories[selectedAccessory];
+    const isLearningTool = ['learn-code', 'learn-ir', 'learn-rf'].includes(String(accessory?.type || '').toLowerCase());
+    sectionTabs[1].hidden = isLearningTool;
+    if (isLearningTool) selectSection(0);
     for (const { field, visible } of settings.values()) {
       field.hidden = Boolean(visible && !visible({ accessories }, [selectedAccessory]));
     }
     for (const { fieldset, fields, note } of groups) {
       fieldset.hidden = fields.every(field => field.hidden);
       if (note) {
-        const accessory = accessories[selectedAccessory];
         const type = String(accessory?.type || '').toLowerCase();
         note.textContent = isAirConditioner(accessory)
           ? 'To enable per-temperature fan control, define fanSpeedCodes in the Command Data JSON editor. Add codes for each mode, temperature, and fan speed you want to support.'
