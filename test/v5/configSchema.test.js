@@ -13,11 +13,13 @@ function visible(field, type, index = 0) {
   return new Function('model', 'arrayIndices', condition.functionBody)({ accessories }, [index]);
 }
 
-async function loadConfigEditor(config, commandEditorFactory) {
+async function loadConfigEditor(config, commandEditorFactory, initialLatestLearnedCode = { code: '', capturedAt: 0 }) {
   const script = readFileSync(require.resolve('../../homebridge-ui/public/plugin-config.js'), 'utf8');
   const elements = new Map();
   let staged;
   let canSave = false;
+  let latestLearnedCode = initialLatestLearnedCode;
+  let refreshLearnedCode;
 
   function element() {
     return {
@@ -60,20 +62,57 @@ async function loadConfigEditor(config, commandEditorFactory) {
     window: { addEventListener() {} },
     Event: function Event(type) { this.type = type; },
     createBroadlinkCommandEditor: commandEditorFactory,
-    setInterval() { return 1; },
+    setInterval(callback) { refreshLearnedCode = callback; return 1; },
     clearInterval() {},
     Option: function Option(text, value) { this.text = text; this.value = String(value); },
     homebridge: {
       getPluginConfig: async () => structuredClone(config),
       getPluginConfigSchema: async () => schema,
+      request: async () => latestLearnedCode,
       disableSaveButton: () => { canSave = false; },
       enableSaveButton: () => { canSave = true; },
       updatePluginConfig: async blocks => { staged = structuredClone(blocks); }
     }
   });
 
-  return { elements, get staged() { return staged; }, get canSave() { return canSave; } };
+  return {
+    elements, get staged() { return staged; }, get canSave() { return canSave; }, refreshLearnedCode,
+    setLatestLearnedCode(value) { latestLearnedCode = value; }
+  };
 }
+
+test('learned-code field starts empty and clears on accessory changes', async () => {
+  const harness = await loadConfigEditor([{
+    platform: 'BroadlinkRM',
+    hideLearnButton: true,
+    hideScanFrequencyButton: true,
+    accessories: [
+      { name: 'Switch', type: 'switch' },
+      { name: 'Other Switch', type: 'switch' },
+      { name: 'Learn', type: 'learn-code' }
+    ]
+  }], undefined, { code: 'OLD_CODE', capturedAt: Date.now() - 1000 });
+  const { elements } = harness;
+  const learnedCode = elements.get('learned-code');
+  const copyButton = elements.get('copy-learned-code');
+
+  await new Promise(setImmediate);
+  assert.equal(learnedCode.value, '');
+  assert.equal(copyButton.disabled, true);
+
+  await new Promise(resolve => setTimeout(resolve, 5));
+  harness.setLatestLearnedCode({ code: 'NEW_CODE', capturedAt: Date.now() });
+  harness.refreshLearnedCode();
+  await new Promise(setImmediate);
+  assert.equal(learnedCode.value, 'NEW_CODE');
+  assert.equal(copyButton.disabled, false);
+
+  elements.get('accessory-tab-1').click();
+  assert.equal(learnedCode.value, '');
+  assert.equal(copyButton.disabled, true);
+  await new Promise(setImmediate);
+  assert.equal(learnedCode.value, '');
+});
 
 test('Plugin Config exposes and stages platform visibility and rediscovery settings', async () => {
   const samplePlatform = require('../../config-sample.json').platforms[0];
@@ -308,10 +347,7 @@ test('Plugin Config stages accessory edits without dropping command maps or othe
   assert.equal(type.value, 'air-conditioner');
   assert.deepEqual(type.options.slice(1).map(({ text, value }) => [text, value]),
     fields.type.oneOf.map(({ title, enum: [value] }) => [title, value]));
-  assert.deepEqual(JSON.parse(data.value), {
-    data: original[0].accessories[0].data,
-    fanSpeedCodes: original[0].accessories[0].fanSpeedCodes
-  });
+  assert.equal(data.value, '');
   assert.equal(elements.get('field-fanSpeedCodes'), undefined);
   assert.equal(elements.get('field-defaultRotationSpeed').parentElement.hidden, false);
   assert.equal(elements.get('field-fanStepSize').parentElement.hidden, false);
@@ -334,10 +370,7 @@ test('Plugin Config stages accessory edits without dropping command maps or othe
   elements.get('data-tab').click();
   assert.equal(elements.get('settings-panel').hidden, true);
   assert.equal(elements.get('data-panel').hidden, false);
-  assert.deepEqual(JSON.parse(data.value), {
-    data: original[0].accessories[0].data,
-    fanSpeedCodes: original[0].accessories[0].fanSpeedCodes
-  });
+  assert.equal(data.value, '');
   data.value = '{';
   form.input({ target: data });
   assert.equal(canSave, false);
@@ -372,7 +405,7 @@ test('Plugin Config stages accessory edits without dropping command maps or othe
   await new Promise(setImmediate);
   edited[0].accessories[1].speedSteps = 3;
   assert.deepEqual(staged, edited);
-  assert.deepEqual(JSON.parse(data.value), original[0].accessories[1].data);
+  assert.equal(data.value, '');
   assert.equal(disabled.checked, false);
   disabled.checked = true;
   form.input({ target: disabled });

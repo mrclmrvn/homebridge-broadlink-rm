@@ -84,6 +84,15 @@
   let pendingConfirmationAction;
   let learnedCodeTimer;
   let learnedCodeRequest = 0;
+  let learnedCodeAfter = Date.now();
+
+  function clearLearnedCode() {
+    learnedCodeAfter = Date.now();
+    learnedCodeRequest++;
+    learnedCode.value = '';
+    copyLearnedCode.disabled = true;
+    learnedCodeStatus.textContent = 'Start the Learn IR accessory to capture a code.';
+  }
 
   const platformSettings = [
     ['disableDiscovery', 'Disable UDP Auto-Discovery', 'boolean', 'Disable automatic local network discovery.'],
@@ -176,7 +185,7 @@
       const request = ++learnedCodeRequest;
       const response = await homebridge.request('/latest-learned-ir-code', { scope: selectedScope() });
       if (request !== learnedCodeRequest) return;
-      if (typeof response?.code === 'string' && response.code) {
+      if (typeof response?.code === 'string' && response.code && response.capturedAt > learnedCodeAfter) {
         learnedCode.value = response.code;
         copyLearnedCode.disabled = false;
         learnedCodeStatus.textContent = 'Captured code is ready to copy into command data.';
@@ -384,6 +393,7 @@
 
   function renderAccessory() {
     const accessory = accessories[selectedAccessory];
+    clearLearnedCode();
     dismissConfirmation();
     const isNewAccessory = newAccessories.has(accessory);
     cancelAccessoryButton.hidden = !isNewAccessory;
@@ -406,7 +416,7 @@
       else control.value = name === 'data' || setting?.structured ? JSON.stringify(value, null, 2) : String(value);
       control.removeAttribute('aria-invalid');
     }
-    syncCommandData(accessory);
+    syncCommandData();
     updateFieldVisibility();
     void refreshLearnedCode();
   }
@@ -485,19 +495,9 @@
     commandDataPlaceholder.hidden = !commandEditor || commandData.value.trim() !== '';
   }
 
-  function commandDataValue(accessory) {
-    if (!accessory) return undefined;
-    if (!isAirConditioner(accessory)) return accessory.data;
-    if (accessory.data === undefined && accessory.fanSpeedCodes === undefined) return undefined;
-    const value = {};
-    if (accessory.data !== undefined) value.data = accessory.data;
-    if (accessory.fanSpeedCodes !== undefined) value.fanSpeedCodes = accessory.fanSpeedCodes;
-    return value;
-  }
-
-  function syncCommandData(accessory) {
-    const value = commandDataValue(accessory);
-    commandData.value = value === undefined ? '' : JSON.stringify(value, null, 2);
+  function syncCommandData() {
+    // Keep saved command codes out of the editor when opening it or changing tabs/accessories.
+    commandData.value = '';
     if (commandEditor) {
       switchingAccessory = true;
       try {
@@ -506,7 +506,7 @@
         switchingAccessory = false;
       }
     }
-    updateCommandPlaceholder(accessory);
+    updateCommandPlaceholder(accessories[selectedAccessory]);
   }
 
   function parseAirConditionerCommandData(value, accessory) {
@@ -670,8 +670,8 @@
 
   const selectSection = bindTabs(sectionTabs, index => {
     sections.forEach((section, position) => { section.hidden = position !== index; });
+    if (!errors.has('data')) syncCommandData();
     if (index === 1) {
-      if (!errors.has('data')) syncCommandData(accessories[selectedAccessory]);
       void showCommandEditor();
     }
     return true;

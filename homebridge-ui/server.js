@@ -17,7 +17,7 @@ import('@homebridge/plugin-ui-utils').then(({ HomebridgePluginUiServer }) => {
         const contents = await readFile(join(this.homebridgeStoragePath,
           'broadlink-rm-state', `latest-learned-ir-code-${scopeHash}.json`), 'utf8');
         const value = JSON.parse(contents);
-        return typeof value.code === 'string' ? { code: value.code } : { code: '' };
+        return typeof value.code === 'string' ? { code: value.code, capturedAt: value.capturedAt } : { code: '' };
       } catch (error) {
         if (error.code === 'ENOENT' || error instanceof SyntaxError) return { code: '' };
         throw error;
