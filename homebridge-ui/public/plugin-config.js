@@ -112,7 +112,9 @@
       input.id = label.htmlFor;
       input.name = name;
       input.type = type === 'boolean' ? 'checkbox' : 'number';
-      input.className = type === 'boolean' ? 'form-check-input' : 'form-control';
+      input.className = type === 'boolean'
+        ? 'form-check-input m-0 float-none flex-shrink-0'
+        : 'form-control';
       input.setAttribute('aria-describedby', input.id + '-help');
       if (type === 'number') {
         input.min = '0';
@@ -127,7 +129,7 @@
       help.textContent = description;
       if (type === 'boolean') {
         const check = document.createElement('div');
-        check.className = 'form-check';
+        check.className = 'form-check d-flex align-items-center gap-2 ps-0';
         check.append(input, label);
         field.append(check, help);
       } else {
