@@ -377,7 +377,10 @@ test('Plugin Config stages accessory edits without dropping command maps or othe
   assert.equal(type.value, 'air-conditioner');
   assert.deepEqual(type.options.slice(1).map(({ text, value }) => [text, value]),
     fields.type.oneOf.map(({ title, enum: [value] }) => [title, value]));
-  assert.equal(data.value, '');
+  assert.equal(data.value, JSON.stringify({
+    data: original[0].accessories[0].data,
+    fanSpeedCodes: original[0].accessories[0].fanSpeedCodes
+  }, null, 2));
   assert.equal(elements.get('field-fanSpeedCodes'), undefined);
   assert.equal(elements.get('field-defaultRotationSpeed').parentElement.hidden, false);
   assert.equal(elements.get('field-fanStepSize').parentElement.hidden, false);
@@ -400,7 +403,10 @@ test('Plugin Config stages accessory edits without dropping command maps or othe
   elements.get('data-tab').click();
   assert.equal(elements.get('settings-panel').hidden, true);
   assert.equal(elements.get('data-panel').hidden, false);
-  assert.equal(data.value, '');
+  assert.equal(data.value, JSON.stringify({
+    data: original[0].accessories[0].data,
+    fanSpeedCodes: original[0].accessories[0].fanSpeedCodes
+  }, null, 2));
   data.value = '{';
   form.input({ target: data });
   assert.equal(canSave, false);
@@ -435,7 +441,7 @@ test('Plugin Config stages accessory edits without dropping command maps or othe
   await new Promise(setImmediate);
   edited[0].accessories[1].speedSteps = 3;
   assert.deepEqual(staged, edited);
-  assert.equal(data.value, '');
+  assert.equal(data.value, JSON.stringify(original[0].accessories[1].data, null, 2));
   assert.equal(disabled.checked, false);
   disabled.checked = true;
   form.input({ target: disabled });
