@@ -149,13 +149,18 @@ RM devices, platform options, and the [sample config](https://cdn.jsdelivr.net/n
 | Television, inputs, remote, volume | [TV and pairing](https://cdn.jsdelivr.net/npm/@mrclmrvn/homebridge-broadlink-rm@5.0.6/docs/tv.md) |
 | Light, brightness, color presets | [Light](https://cdn.jsdelivr.net/npm/@mrclmrvn/homebridge-broadlink-rm@5.0.6/docs/light.md) |
 | Window covering, garage door, lock | [Movement and lock controls](https://cdn.jsdelivr.net/npm/@mrclmrvn/homebridge-broadlink-rm@5.0.6/docs/moving-accessories.md) |
-| Humidifier/dehumidifier, purifier, sensors, HeaterCooler | [Remaining types](https://cdn.jsdelivr.net/npm/@mrclmrvn/homebridge-broadlink-rm@5.0.6/docs/remaining-accessories.md) |
+| Humidifier/dehumidifier, purifier, sensors, HeaterCooler | [Additional accessory types](https://cdn.jsdelivr.net/npm/@mrclmrvn/homebridge-broadlink-rm@5.0.6/docs/remaining-accessories.md) |
 | Outlet, Window, Fan v1, switch variants | [Remaining types](https://cdn.jsdelivr.net/npm/@mrclmrvn/homebridge-broadlink-rm@5.0.6/docs/remaining-accessories.md#type-coverage) |
 
 Reported power, movement, and lock state are generally inferred from successful
 commands and timers. Real sensor readings are available only from supported
 Broadlink hardware, file sources, or MQTT measurements. See each guide for failure
 handling and unsupported options.
+
+HeaterCooler is supported as a native HomeKit service, with configurable heat/cool
+modes, temperature codes, and optional fan and swing controls. See the
+[HeaterCooler guide](https://cdn.jsdelivr.net/npm/@mrclmrvn/homebridge-broadlink-rm@5.0.6/docs/remaining-accessories.md#heatercooler)
+for configuration and behavior details.
 
 ## Troubleshooting and bug reports
 

@@ -1,9 +1,11 @@
-# Remaining v5 accessory types
+# Additional v5 accessory types
 
-The TypeScript factory now recognizes every type in the legacy platform registry.
-This provides core service and command support, not complete legacy option parity.
-All examples belong in the BroadlinkRM platform's `accessories` array. Replace
-placeholder codes and set `host` when selecting a specific Broadlink device.
+These accessory types have core service and command support. HeaterCooler is
+implemented as a native HomeKit HeaterCooler service with heat/cool modes,
+temperature codes, and optional speed/swing controls. Advanced behavior and full
+legacy option parity vary by type. All examples belong in the BroadlinkRM
+platform's `accessories` array. Replace placeholder codes and set `host` when
+selecting a specific Broadlink device.
 
 ## Type coverage
 
