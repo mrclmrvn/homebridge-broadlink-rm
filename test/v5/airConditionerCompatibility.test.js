@@ -17,7 +17,10 @@ test('air-conditioner fan speed selects full-state codes for mode, temperature a
   });
   const fan = f.accessory.getService(f.S.Fanv2);
   const thermostat = f.accessory.getService(f.S.Thermostat);
+  const autoFan = f.accessory.getServiceById(f.S.Switch, 'fan-auto');
   assert.ok(thermostat.links.has(fan));
+  assert.ok(autoFan);
+  assert.ok(thermostat.links.has(autoFan));
   assert.deepEqual(fan.getCharacteristic(f.C.RotationSpeed).props, { minValue: 20, maxValue: 100, minStep: 20 });
   assert.deepEqual(fan.getCharacteristic(f.C.TargetFanState).props.validValues, [0, 1]);
 
@@ -32,12 +35,20 @@ test('air-conditioner fan speed selects full-state codes for mode, temperature a
   assert.deepEqual(f.sent, ['cool16-100', 'cool16-40', 'cool17-40', 'auto17']);
   await fan.getCharacteristic(f.C.TargetFanState).set(f.C.TargetFanState.MANUAL);
   assert.deepEqual(f.sent, ['cool16-100', 'cool16-40', 'cool17-40', 'auto17', 'cool17-40']);
-  const activeFanCommands = [...f.sent];
-  assert.throws(() => fan.getCharacteristic(f.C.Active).set(f.C.Active.INACTIVE), /Use the Thermostat Cool or Off control/);
+  await autoFan.getCharacteristic(f.C.On).set(true);
+  assert.equal(fan.getCharacteristic(f.C.TargetFanState).get(), f.C.TargetFanState.AUTO);
+  assert.deepEqual(f.sent, ['cool16-100', 'cool16-40', 'cool17-40', 'auto17', 'cool17-40', 'auto17']);
+  await autoFan.getCharacteristic(f.C.On).set(false);
+  assert.equal(fan.getCharacteristic(f.C.TargetFanState).get(), f.C.TargetFanState.MANUAL);
+  assert.deepEqual(f.sent, ['cool16-100', 'cool16-40', 'cool17-40', 'auto17', 'cool17-40', 'auto17', 'cool17-40']);
+  await fan.getCharacteristic(f.C.Active).set(f.C.Active.INACTIVE);
+  assert.equal(fan.getCharacteristic(f.C.Active).get(), f.C.Active.INACTIVE);
+  assert.equal(f.sent.at(-1), 'off');
+  await fan.getCharacteristic(f.C.Active).set(f.C.Active.ACTIVE);
   assert.equal(fan.getCharacteristic(f.C.Active).get(), f.C.Active.ACTIVE);
-  assert.deepEqual(f.sent, activeFanCommands);
+  assert.equal(f.sent.at(-1), 'cool17-40');
   await fan.getCharacteristic(f.C.RotationSpeed).set(80);
-  assert.deepEqual(f.sent, ['cool16-100', 'cool16-40', 'cool17-40', 'auto17', 'cool17-40', 'cool17-80']);
+  assert.equal(f.sent.at(-1), 'cool17-80');
   assert.equal(f.accessory.context.broadlinkRMState.targetRotationSpeed, 80);
   assert.equal(f.accessory.context.broadlinkRMState.targetFanState, f.C.TargetFanState.MANUAL);
   await f.set('TargetHeatingCoolingState', 0);
