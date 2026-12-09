@@ -501,9 +501,19 @@
     commandDataPlaceholder.hidden = !commandEditor || commandData.value.trim() !== '';
   }
 
+  function commandDataValue(accessory) {
+    if (!accessory) return undefined;
+    if (!isAirConditioner(accessory)) return accessory.data;
+    if (accessory.data === undefined && accessory.fanSpeedCodes === undefined) return undefined;
+    const value = {};
+    if (accessory.data !== undefined) value.data = accessory.data;
+    if (accessory.fanSpeedCodes !== undefined) value.fanSpeedCodes = accessory.fanSpeedCodes;
+    return value;
+  }
+
   function syncCommandData() {
-    // Keep saved command codes out of the editor when opening it or changing tabs/accessories.
-    commandData.value = '';
+    const value = commandDataValue(accessories[selectedAccessory]);
+    commandData.value = value === undefined ? '' : JSON.stringify(value, null, 2);
     if (commandEditor) {
       switchingAccessory = true;
       try {
