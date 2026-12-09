@@ -331,10 +331,12 @@ export class AirConditionerAccessory extends TimedAccessory {
         }
       });
     if (this.fanSpeedValues.length) {
-      service.getCharacteristic(C.RotationSpeed)
+      const rotationSpeed = service.getCharacteristic(C.RotationSpeed)
         .setProps({ minValue: this.fanSpeedValues[0], maxValue: this.fanSpeedValues[this.fanSpeedValues.length - 1], minStep: this.fanStepSize })
         .onGet(() => this.fanSpeed)
         .onSet(value => this.serialize(() => this.setFanSpeed(value)));
+      this.log.info?.(`[${this.name}] Fan controls advertise ${rotationSpeed.props.minValue}-${rotationSpeed.props.maxValue}% `
+        + `in ${rotationSpeed.props.minStep}% steps; Auto ${this.hasAutoFanState ? 'available' : 'unavailable'}.`);
     } else if (service.testCharacteristic(C.RotationSpeed)) {
       service.removeCharacteristic(service.getCharacteristic(C.RotationSpeed));
     }
