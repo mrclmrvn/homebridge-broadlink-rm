@@ -8,15 +8,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Add air-conditioner fan speed controls with configurable speed codes and
-  optional Auto/Manual fan state.
+- Add configurable fan speed codes and optional Auto/Manual fan state to
+  air-conditioners, including saved fan speed and `turnOnWhenOff` support.
+- Restore the v5 startup welcome message with release notes and a support link,
+  respecting `hideWelcomeMessage`.
+
+### Changed
+
+- Add type-aware JSON examples and a sample configuration link to the Command
+  Data editor, including air-conditioner fan code guidance.
+- Show air-conditioner fan speed codes in the Command Data editor.
 
 ### Fixed
 
-- Fix configuration editor loading and restore the Monaco JSON editor.
-- Fix air-conditioner fan power handling and honor `turnOnWhenOff` when sending
-  fan speed commands.
-- Log the HomeKit fan speed range, step size, and Auto availability at startup.
+- Fix Command Data editor loading and restore the Monaco JSON editor.
+- Fix fan control power handling for air-conditioners.
+- Clear the learned code field when switching accessories, fix checkbox
+  clipping, and hide Command Data for learning tools.
+- Log the fan speed range, step size, and Auto availability advertised to
+  HomeKit.
 
 ## [5.0.12-beta.4] — 2026-12-09
 
