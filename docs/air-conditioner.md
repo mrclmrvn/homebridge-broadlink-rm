@@ -42,6 +42,9 @@ when per-temperature speed codes are configured. It does not require another
 accessory entry. HomeKit may display the linked fan controls separately from the
 Thermostat tile. Each numeric key is a RotationSpeed percentage; the optional
 `auto` key enables the fan Auto/Manual selector.
+The linked fan's Active state follows the thermostat; use the thermostat's
+Cool or Off control to change AC power. Fan speed is limited to the configured
+percentages, so it cannot be set to zero.
 
 ```json
 {
@@ -71,7 +74,9 @@ code replaces the normal mode/temperature command for that request. Missing
 combinations fail before transmission rather than silently using a code with a
 different fan speed. The `auto` key is the fan's Auto setting, distinct from the
 AC's HVAC Auto mode. Fan speed is saved while the AC is off and applied on the
-next activation. Structured command sequences are also supported.
+next activation. If your AC needs a separate power-on code, set
+`turnOnWhenOff: true`; the plugin sends `data.on`, waits `onDelay`, then sends
+the selected fan-state code. Structured command sequences are also supported.
 
 In Plugin Config, the Command data tab shows `data` and `fanSpeedCodes` together
 in one JSON object. The editor saves them back as separate accessory settings;

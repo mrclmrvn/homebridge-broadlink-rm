@@ -322,13 +322,14 @@ export class AirConditionerAccessory extends TimedAccessory {
     this.service.addLinkedService(service);
     this.fanService = service;
     service.getCharacteristic(C.Active).onGet(() => this.targetHeatingCoolingState === 0 ? 0 : 1)
-      .onSet(value => this.serialize(async () => {
+      .onSet(value => {
         const active = Number(value);
         if (![0, 1].includes(active)) throw new Error('Invalid AC fan active state');
-        await this.setTargetHeatingCoolingState(active ? this.lastMode : 0);
-        this.manualOverride();
-        this.deferDisplay();
-      }));
+        const current = this.targetHeatingCoolingState === 0 ? 0 : 1;
+        if (active !== current) {
+          throw new Error(`Use the Thermostat Cool or Off control to change ${this.name} power`);
+        }
+      });
     if (this.fanSpeedValues.length) {
       service.getCharacteristic(C.RotationSpeed)
         .setProps({ minValue: this.fanSpeedValues[0], maxValue: this.fanSpeedValues[this.fanSpeedValues.length - 1], minStep: this.fanStepSize })
@@ -442,6 +443,10 @@ export class AirConditionerAccessory extends TimedAccessory {
       : undefined;
     const commands: unknown[] = [];
     if (fanCommand) {
+      if (this.targetHeatingCoolingState === 0 && (this.config.turnOnWhenOff ?? this.config.sendOnWhenOff)) {
+        if (!data.on) throw new Error('turnOnWhenOff requires data.on');
+        commands.push({ data: data.on, pause: this.seconds(this.config.onDelay, 0.3) });
+      }
       commands.push(fanCommand.code);
     } else {
       if (this.targetHeatingCoolingState === 0 && (this.config.turnOnWhenOff ?? this.config.sendOnWhenOff)) {
