@@ -29,7 +29,7 @@ options may need changes.
 ## Requirements and hardware
 
 - **Homebridge:** declared support is `^1.6.0 || ^2.0.0`.
-  [Automated version coverage](https://cdn.jsdelivr.net/npm/@mrclmrvn/homebridge-broadlink-rm@5.0.6/docs/homebridge-compatibility.md) exercises
+  [Automated version coverage](docs/homebridge-compatibility.md) exercises
   1.6.0, 1.11.4, 2.0.0 and 2.5.0. One RM4/AC has live validation;
   other hardware and accessory types still need user feedback.
 - **Node.js:** 22.12+ within 22.x, or Node 24/26. Choose a version supported by
@@ -41,7 +41,7 @@ options may need changes.
   relevant built-in or cable sensor. Model-specific operation needs validation.
 - **Network access:** Homebridge must be able to reach the RM on the local
   network. Discovery uses broadcasts; static hosts are available when needed.
-  See [network troubleshooting](https://cdn.jsdelivr.net/npm/@mrclmrvn/homebridge-broadlink-rm@5.0.6/docs/troubleshooting.md#discovery-finds-nothing).
+  See [network troubleshooting](docs/troubleshooting.md#discovery-finds-nothing).
 
 ## Start here
 
@@ -82,7 +82,7 @@ options may need changes.
 v5 uses the same `BroadlinkRM` platform name, so you can reuse the existing
 platform entry in your Homebridge `config.json`, including accessory definitions
 and learned IR/RF hex codes. Review the
-[configuration differences](https://cdn.jsdelivr.net/npm/@mrclmrvn/homebridge-broadlink-rm@5.0.6/docs/migration.md#configuration-differences-to-review)
+[configuration differences](docs/migration.md#configuration-differences-to-review)
 for legacy options that need changes.
 
 1. Back up Homebridge, including `config.json` and cached accessory data.
@@ -93,10 +93,10 @@ for legacy options that need changes.
 4. Restart Homebridge and verify your accessories. Apple Home room assignments,
    scenes, and automations may need to be reassigned if accessory identities change.
 
-See the [migration guide](https://cdn.jsdelivr.net/npm/@mrclmrvn/homebridge-broadlink-rm@5.0.6/docs/migration.md)
+See the [migration guide](docs/migration.md)
 for pairing and rollback details.
 
-Automatic discovery repeats hourly by default; [rediscovery settings](https://cdn.jsdelivr.net/npm/@mrclmrvn/homebridge-broadlink-rm@5.0.6/docs/rediscovery.md)
+Automatic discovery repeats hourly by default; [rediscovery settings](docs/rediscovery.md)
 explain interval, disable and MAC-selection behavior. In your router's DHCP
 settings, reserve an IP address for each Broadlink RM using its MAC address.
 This keeps the address stable across reconnects and lease renewals, especially
@@ -132,25 +132,24 @@ releases accepted Heat as a Cool alias for some Apple Home tile writes.
 Clients that still send Heat will have that request rejected. If tapping
 the tile opens details, select Off or Cool in the detail screen.
 
-The development repository is private. Additional guides and sample configuration
-ship inside the installed package; the public documentation links below read
-those files from the published npm package.
+Additional guides and sample configuration are available in this repository and
+ship inside the installed package.
 
-See [installation and configuration](https://cdn.jsdelivr.net/npm/@mrclmrvn/homebridge-broadlink-rm@5.0.6/docs/setup.md) for static hosts, multiple
-RM devices, platform options, and the [sample config](https://cdn.jsdelivr.net/npm/@mrclmrvn/homebridge-broadlink-rm@5.0.6/config-sample.json).
+See [installation and configuration](docs/setup.md) for static hosts, multiple
+RM devices, platform options, and the [sample config](config-sample.json).
 
 ## Accessory guides
 
 | Accessories | Configuration |
 | --- | --- |
-| Air conditioner / Thermostat | [Setup](https://cdn.jsdelivr.net/npm/@mrclmrvn/homebridge-broadlink-rm@5.0.6/docs/setup.md), [mode/default options](https://cdn.jsdelivr.net/npm/@mrclmrvn/homebridge-broadlink-rm@5.0.6/docs/air-conditioner.md) |
-| Switches, IR learning | [Setup guide](https://cdn.jsdelivr.net/npm/@mrclmrvn/homebridge-broadlink-rm@5.0.6/docs/setup.md) |
-| Fan / Fanv2 | [Fan](https://cdn.jsdelivr.net/npm/@mrclmrvn/homebridge-broadlink-rm@5.0.6/docs/fan.md) |
-| Television, inputs, remote, volume | [TV and pairing](https://cdn.jsdelivr.net/npm/@mrclmrvn/homebridge-broadlink-rm@5.0.6/docs/tv.md) |
-| Light, brightness, color presets | [Light](https://cdn.jsdelivr.net/npm/@mrclmrvn/homebridge-broadlink-rm@5.0.6/docs/light.md) |
-| Window covering, garage door, lock | [Movement and lock controls](https://cdn.jsdelivr.net/npm/@mrclmrvn/homebridge-broadlink-rm@5.0.6/docs/moving-accessories.md) |
-| Humidifier/dehumidifier, purifier, sensors, HeaterCooler | [Additional accessory types](https://cdn.jsdelivr.net/npm/@mrclmrvn/homebridge-broadlink-rm@5.0.6/docs/remaining-accessories.md) |
-| Outlet, Window, Fan v1, switch variants | [Remaining types](https://cdn.jsdelivr.net/npm/@mrclmrvn/homebridge-broadlink-rm@5.0.6/docs/remaining-accessories.md#type-coverage) |
+| Air conditioner / Thermostat | [Setup](docs/setup.md), [mode/default options](docs/air-conditioner.md) |
+| Switches, IR learning | [Setup guide](docs/setup.md) |
+| Fan / Fanv2 | [Fan](docs/fan.md) |
+| Television, inputs, remote, volume | [TV and pairing](docs/tv.md) |
+| Light, brightness, color presets | [Light](docs/light.md) |
+| Window covering, garage door, lock | [Movement and lock controls](docs/moving-accessories.md) |
+| Humidifier/dehumidifier, purifier, sensors, HeaterCooler | [Additional accessory types](docs/remaining-accessories.md) |
+| Outlet, Window, Fan v1, switch variants | [Remaining types](docs/remaining-accessories.md#type-coverage) |
 
 Reported power, movement, and lock state are generally inferred from successful
 commands and timers. Real sensor readings are available only from supported
@@ -159,19 +158,20 @@ handling and unsupported options.
 
 HeaterCooler is supported as a native HomeKit service, with configurable heat/cool
 modes, temperature codes, and optional fan and swing controls. See the
-[HeaterCooler guide](https://cdn.jsdelivr.net/npm/@mrclmrvn/homebridge-broadlink-rm@5.0.6/docs/remaining-accessories.md#heatercooler)
+[HeaterCooler guide](docs/remaining-accessories.md#heatercooler)
 for configuration and behavior details.
 
 ## Troubleshooting and bug reports
 
-Documentation is available in the [setup guide](https://cdn.jsdelivr.net/npm/@mrclmrvn/homebridge-broadlink-rm@5.0.6/docs/setup.md) and
+Documentation is available in the [setup guide](docs/setup.md) and
 [accessory guides](#accessory-guides). If you still have trouble after reading
 them, include the details listed below when reporting a problem to the maintainer.
-The development repository and its issue tracker require repository access.
+You can report issues in the public
+[GitHub issue tracker](https://github.com/mrclmrvn/homebridge-broadlink-rm/issues).
 For diagnostic logs, follow the [child bridge logging guide](docs/troubleshooting.md#capture-logs-from-the-broadlink-child-bridge).
 
 If discovery finds nothing, check reachability from the machine or container
-running Homebridge and review [discovery troubleshooting](https://cdn.jsdelivr.net/npm/@mrclmrvn/homebridge-broadlink-rm@5.0.6/docs/troubleshooting.md#discovery-finds-nothing).
+running Homebridge and review [discovery troubleshooting](docs/troubleshooting.md#discovery-finds-nothing).
 
 ### Unlock local control in the Broadlink app
 
@@ -184,11 +184,11 @@ If your device is locked, follow these steps:
 4. Scroll down and toggle **Lock device** to **Off**.
 5. Tap **OK** when prompted **Confirm to unlock the device**.
 
-<img src="https://cdn.jsdelivr.net/npm/@mrclmrvn/homebridge-broadlink-rm@5.0.6/docs/images/broadlink-unlock-device.png" alt="Broadlink app device settings showing Lock device switched off" width="375">
+<img src="docs/images/broadlink-unlock-device.png" alt="Broadlink app device settings showing Lock device switched off" width="375">
 
 Screenshot retained from the [previous maintainer's documentation](https://github.com/kiwi-cam/homebridge-broadlink-rm#documentation).
 App navigation may vary by version. Retry discovery or authentication after
-unlocking; see [authentication troubleshooting](https://cdn.jsdelivr.net/npm/@mrclmrvn/homebridge-broadlink-rm@5.0.6/docs/troubleshooting.md#authentication-or-sends-fail)
+unlocking; see [authentication troubleshooting](docs/troubleshooting.md#authentication-or-sends-fail)
 if local connections still fail.
 
 For reproducible problems, include the plugin, Homebridge and Node versions; RM model/device ID; relevant
@@ -198,36 +198,36 @@ occurs after restart or only with a particular command or sensor source.
 
 ## Diagnostics and development
 
-- [Scheduled rediscovery](https://cdn.jsdelivr.net/npm/@mrclmrvn/homebridge-broadlink-rm@5.0.6/docs/rediscovery.md): late-device recovery, DHCP address
+- [Scheduled rediscovery](docs/rediscovery.md): late-device recovery, DHCP address
   changes, static hosts and shutdown behavior.
-- [Sensor sources](https://cdn.jsdelivr.net/npm/@mrclmrvn/homebridge-broadlink-rm@5.0.6/docs/sensor-sources.md): 1-wire, explicit pseudo temperatures,
+- [Sensor sources](docs/sensor-sources.md): 1-wire, explicit pseudo temperatures,
   source precedence and optional battery telemetry.
-- [Power and feedback](https://cdn.jsdelivr.net/npm/@mrclmrvn/homebridge-broadlink-rm@5.0.6/docs/power-and-feedback.md): Ping/ARP estimates, shared
+- [Power and feedback](docs/power-and-feedback.md): Ping/ARP estimates, shared
   command sequences, garage endpoints/obstruction and lock-bolt sensors.
-- [MQTT sensors](https://cdn.jsdelivr.net/npm/@mrclmrvn/homebridge-broadlink-rm@5.0.6/docs/mqtt.md): legacy topics, Zigbee2MQTT JSON, credentials,
+- [MQTT sensors](docs/mqtt.md): legacy topics, Zigbee2MQTT JSON, credentials,
   freshness, and integration with AC, HeaterCooler and humidity controllers.
-- [Driver and protocol update](https://cdn.jsdelivr.net/npm/@mrclmrvn/homebridge-broadlink-rm@5.0.6/docs/protocol.md): RF learning, Pronto conversion,
+- [Driver and protocol update](docs/protocol.md): RF learning, Pronto conversion,
   corrected authentication/framing, exact device IDs, and packaging changes.
-- [CLI and troubleshooting](https://cdn.jsdelivr.net/npm/@mrclmrvn/homebridge-broadlink-rm@5.0.6/docs/troubleshooting.md): discovery, authentication,
+- [CLI and troubleshooting](docs/troubleshooting.md): discovery, authentication,
   IR learning, sending codes, sensor checks, and useful issue details.
-- [Homebridge version coverage](https://cdn.jsdelivr.net/npm/@mrclmrvn/homebridge-broadlink-rm@5.0.6/docs/homebridge-compatibility.md): exact targets,
+- [Homebridge version coverage](docs/homebridge-compatibility.md): exact targets,
   selected HAP dependencies, real API/cache tests and CI scope.
-- [Development and release](https://cdn.jsdelivr.net/npm/@mrclmrvn/homebridge-broadlink-rm@5.0.6/docs/development.md): source layout, tests, CI,
+- [Development and release](docs/development.md): source layout, tests, CI,
   packaging, and release validation still needed.
-- [Validation runbook](https://cdn.jsdelivr.net/npm/@mrclmrvn/homebridge-broadlink-rm@5.0.6/docs/validation.md) and [report template](https://cdn.jsdelivr.net/npm/@mrclmrvn/homebridge-broadlink-rm@5.0.6/docs/validation-report-template.md):
+- [Validation runbook](docs/validation.md) and [report template](docs/validation-report-template.md):
   reproducible hardware, Homebridge, MQTT, and rollback checks.
-- [Legacy compatibility audit](https://cdn.jsdelivr.net/npm/@mrclmrvn/homebridge-broadlink-rm@5.0.6/docs/legacy-compatibility-audit.md): fallback rules,
+- [Legacy compatibility audit](docs/legacy-compatibility-audit.md): fallback rules,
   configuration differences and remaining concrete gaps.
-- [Roadmap](https://cdn.jsdelivr.net/npm/@mrclmrvn/homebridge-broadlink-rm@5.0.6/docs/roadmap.md): outstanding integrations, compatibility, testing,
+- [Roadmap](docs/roadmap.md): outstanding integrations, compatibility, testing,
   and packaging work.
-- [Changelog](https://cdn.jsdelivr.net/npm/@mrclmrvn/homebridge-broadlink-rm@5.0.6/CHANGELOG.md): v5 changes and historical v4 releases.
+- [Changelog](CHANGELOG.md): v5 changes and historical v4 releases.
 
 The package entry point is `dist/index.js`, built from `src/`. The Broadlink
 driver uses Node.js standard libraries; configured MQTT sources use MQTT.js,
-without mandatory native compilation. Legacy JavaScript files remain as reference material in the private repository.
-Contributors with repository access can build using `npm ci`, `npm run test:homebridge`
+without mandatory native compilation. Legacy JavaScript files remain as reference material.
+Contributors can build using `npm ci`, `npm run test:homebridge`
 and `npm pack`. Contributions and regression tests are welcome; see the
-[development guide](https://cdn.jsdelivr.net/npm/@mrclmrvn/homebridge-broadlink-rm@5.0.6/docs/development.md) for the workflow and test expectations.
+[development guide](docs/development.md) for the workflow and test expectations.
 
 ## Support the project
 
@@ -254,7 +254,7 @@ possible. Credit also goes to the earlier projects by
 [@Faisalthe01](https://github.com/Faisalthe01), and everyone who contributed code,
 testing, documentation, and bug reports.
 
-The [legacy README](https://cdn.jsdelivr.net/npm/@mrclmrvn/homebridge-broadlink-rm@5.0.6/docs/v4-readme.md) retains the v4 reference material and
+The [legacy README](docs/v4-readme.md) retains the v4 reference material and
 acknowledgments with an updated introduction explaining the continuation. The root
 `config-v4-sample.json`, `config-multiple-rm-devices-sample.json`, and
 `config-sample.json-W1` files are legacy references, not v5 compatibility examples.
