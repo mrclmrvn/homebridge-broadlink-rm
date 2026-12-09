@@ -4,6 +4,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.0.12] — 2026-12-09
+
+### Added
+
+- Add air-conditioner fan speed controls with configurable speed codes and
+  optional Auto/Manual fan state.
+
+### Fixed
+
+- Fix configuration editor loading and restore the Monaco JSON editor.
+- Fix air-conditioner fan power handling and honor `turnOnWhenOff` when sending
+  fan speed commands.
+- Log the HomeKit fan speed range, step size, and Auto availability at startup.
+
 ## [5.0.12-beta.4] — 2026-12-09
 
 ### Fixed
