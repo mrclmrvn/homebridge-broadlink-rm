@@ -5,8 +5,11 @@ import { join } from 'node:path';
 export interface LearnIrRequest {
   name: string;
   host?: string;
+  action?: 'start' | 'stop';
   requestedAt: number;
 }
+
+export type LearnIrStatus = 'ready' | 'failed';
 
 function scopedFile(storagePath: string, scope: string, prefix: string): string {
   const scopeHash = createHash('sha256').update(scope).digest('hex');
@@ -27,8 +30,22 @@ export function publishLearnedCode(storagePath: string, scope: string, code: str
   }
 }
 
+/** Publish learning readiness for the separate Homebridge config UI process. */
+export function publishLearnIrStatus(storagePath: string, scope: string, status: LearnIrStatus): void {
+  const directory = join(storagePath, 'broadlink-rm-state');
+  const file = scopedFile(storagePath, scope, 'learn-ir-status');
+  mkdirSync(directory, { recursive: true, mode: 0o700 });
+  const temporary = `${file}.${process.pid}-${randomBytes(6).toString('hex')}.tmp`;
+  try {
+    writeFileSync(temporary, JSON.stringify({ status, statusAt: Date.now() }), { mode: 0o600, flag: 'wx' });
+    renameSync(temporary, file);
+  } finally {
+    rmSync(temporary, { force: true });
+  }
+}
+
 /** Queue a short-lived request for the runtime platform to start its IR learner. */
-export function queueLearnIrRequest(storagePath: string, scope: string, name: string, host?: string): void {
+export function queueLearnIrRequest(storagePath: string, scope: string, name: string, host?: string): number {
   if (!storagePath || typeof scope !== 'string' || !scope || scope.length > 512
     || typeof name !== 'string' || !name.trim() || name.length > 128
     || host !== undefined && (typeof host !== 'string' || host.length > 128)) {
@@ -36,10 +53,30 @@ export function queueLearnIrRequest(storagePath: string, scope: string, name: st
   }
   const directory = join(storagePath, 'broadlink-rm-state');
   const file = scopedFile(storagePath, scope, 'learn-ir-request');
+  const requestedAt = Date.now();
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   const temporary = `${file}.${process.pid}-${randomBytes(6).toString('hex')}.tmp`;
   try {
-    writeFileSync(temporary, JSON.stringify({ name: name.trim(), host, requestedAt: Date.now() }), { mode: 0o600, flag: 'wx' });
+    writeFileSync(temporary, JSON.stringify({ name: name.trim(), host, requestedAt }), { mode: 0o600, flag: 'wx' });
+    renameSync(temporary, file);
+    return requestedAt;
+  } finally {
+    rmSync(temporary, { force: true });
+  }
+}
+
+/** Queue cancellation of the active UI learning session. */
+export function queueStopLearnIrRequest(storagePath: string, scope: string, name: string, host?: string): void {
+  if (!storagePath || typeof scope !== 'string' || !scope || scope.length > 512
+    || typeof name !== 'string' || !name.trim() || name.length > 128
+    || host !== undefined && (typeof host !== 'string' || host.length > 128)) {
+    throw new Error('Invalid IR learning stop request');
+  }
+  const directory = join(storagePath, 'broadlink-rm-state');
+  const file = scopedFile(storagePath, scope, 'learn-ir-request');
+  const temporary = `${file}.${process.pid}-${randomBytes(6).toString('hex')}.tmp`;
+  try {
+    writeFileSync(temporary, JSON.stringify({ action: 'stop', name: name.trim(), host, requestedAt: Date.now() }), { mode: 0o600, flag: 'wx' });
     renameSync(temporary, file);
   } finally {
     rmSync(temporary, { force: true });
@@ -55,10 +92,11 @@ export function consumeLearnIrRequest(storagePath: string, scope: string, now = 
   try {
     const value = JSON.parse(readFileSync(claimed, 'utf8')) as Partial<LearnIrRequest>;
     if (typeof value.name !== 'string' || !value.name.trim()
+      || value.action !== undefined && !['start', 'stop'].includes(value.action)
       || value.host !== undefined && typeof value.host !== 'string'
       || typeof value.requestedAt !== 'number' || !Number.isFinite(value.requestedAt)
       || now - value.requestedAt < 0 || now - value.requestedAt > 30_000) return undefined;
-    return { name: value.name, host: value.host, requestedAt: value.requestedAt };
+    return { name: value.name, host: value.host, action: value.action || 'start', requestedAt: value.requestedAt };
   } catch (error) {
     if (error instanceof SyntaxError) return undefined;
     throw error;

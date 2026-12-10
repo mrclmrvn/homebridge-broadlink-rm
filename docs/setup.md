@@ -212,7 +212,14 @@ Add `type: "learn-code"` or `"learn-ir"` to expose a learning switch. Turn it on
 press one IR remote button toward the RM, and copy the logged hex code. The
 Homebridge IR button waits up to 20 seconds and resets off when done. Capture
 one button at a time. Writes acknowledge immediately; Off and shutdown abort the
-operation. `learn-rf` performs a Pro model's RF learning workflow with stage
+operation. For multiple codes, open the Learn Code accessory's Batch Capture tab
+in the config UI and choose how many codes to capture (1–20). The status light
+turns green when the RM is ready for the next button and red after a code is
+captured or while the next capture is being prepared. Captured codes appear in
+order, one per line, and can be copied together. Each press has a 30-second
+window; if no code is received, the active learning session is stopped. Regular
+accessories keep the single-code Learn controls under Command Data.
+`learn-rf` performs a Pro model's RF learning workflow with stage
 prompts and a 60-second default deadline. The legacy separate scan-frequency
 button is not recreated; see [RF learning](protocol.md#rf-learning).
 

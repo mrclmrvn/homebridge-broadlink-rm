@@ -93,7 +93,7 @@ export class RMDevice extends BroadlinkDevice {
     });
   }
 
-  public async learnData(timeoutMs = 30000, intervalMs = 1000, signal?: AbortSignal): Promise<string> {
+  public async learnData(timeoutMs = 30000, intervalMs = 1000, signal?: AbortSignal, onReady?: () => void): Promise<string> {
     this.validateLearning(timeoutMs, intervalMs);
     this.learning = true;
     let stage = 'authentication';
@@ -101,6 +101,7 @@ export class RMDevice extends BroadlinkDevice {
       await this.synchronized(() => this.ensureAuthenticated(signal));
       stage = 'IR learning setup';
       await this.enterLearning(signal);
+      onReady?.();
       stage = 'IR code capture';
       const deadline = performance.now() + timeoutMs;
       while (performance.now() < deadline) {

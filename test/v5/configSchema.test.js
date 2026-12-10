@@ -20,12 +20,16 @@ async function loadConfigEditor(config, commandEditorFactory, initialLatestLearn
   let canSave = false;
   let latestLearnedCode = initialLatestLearnedCode;
   let refreshLearnedCode;
+  let lastLearnRequestAt = 0;
+  let stopLearnRequests = 0;
+  let nextTimerId = 0;
+  const timers = new Map();
 
   function element() {
     return {
-      dataset: {}, validity: {}, options: [], classList: { toggle() {}, add() {}, remove() {} },
+      dataset: {}, validity: {}, options: [], children: [], style: {}, classList: { toggle() {}, add() {}, remove() {} },
       add(option) { this.options.push(option); },
-      replaceChildren() { this.options.length = 0; },
+      replaceChildren(...children) { this.options.length = 0; this.children = children; },
       addEventListener(event, listener) { this[event] = listener; },
       setAttribute(name, value) { this[name] = value; },
       removeAttribute() {},
@@ -50,7 +54,10 @@ async function loadConfigEditor(config, commandEditorFactory, initialLatestLearn
     'command-data-placeholder',
     'command-wrap-lines', 'delete-accessory', 'cancel-accessory', 'accessory-confirmation',
     'accessory-confirmation-message', 'confirm-accessory-action', 'dismiss-accessory-action', 'field-disabled',
-    'learned-code-panel', 'learned-code', 'learned-code-status', 'clear-learned-code', 'copy-learned-code', 'learn-ir-code'
+    'batch-capture-panel', 'single-accessory-data', 'learned-code-panel', 'learned-code', 'learned-code-status',
+    'learn-code-count', 'learn-capture-progress', 'learn-batch-status', 'clear-learned-code', 'copy-learned-code', 'learn-ir-code',
+    'latest-learned-ir-code', 'latest-learned-ir-status', 'clear-latest-learned-ir-code',
+    'copy-latest-learned-ir-code', 'learn-latest-ir-code'
   ]) elements.set(id, element());
   elements.get('command-data').name = 'data';
   elements.get('command-data').dataset.kind = 'json';
@@ -64,15 +71,23 @@ async function loadConfigEditor(config, commandEditorFactory, initialLatestLearn
     createBroadlinkCommandEditor: commandEditorFactory,
     setInterval(callback) { refreshLearnedCode = callback; return 1; },
     clearInterval() {},
-    setTimeout() { return 1; },
-    clearTimeout() {},
-    setTimeout() { return 1; },
-    clearTimeout() {},
+    setTimeout(callback, delay) { const id = ++nextTimerId; timers.set(id, { callback, delay }); return id; },
+    clearTimeout(id) { timers.delete(id); },
     Option: function Option(text, value) { this.text = text; this.value = String(value); },
     homebridge: {
       getPluginConfig: async () => structuredClone(config),
       getPluginConfigSchema: async () => schema,
-      request: async () => latestLearnedCode,
+      request: async path => {
+        if (path === '/start-learn-ir') {
+          lastLearnRequestAt = Date.now();
+          return { queued: true, requestedAt: lastLearnRequestAt };
+        }
+        if (path === '/stop-learn-ir') {
+          stopLearnRequests++;
+          return { queued: true };
+        }
+        return latestLearnedCode;
+      },
       disableSaveButton: () => { canSave = false; },
       enableSaveButton: () => { canSave = true; },
       updatePluginConfig: async blocks => { staged = structuredClone(blocks); }
@@ -81,7 +96,15 @@ async function loadConfigEditor(config, commandEditorFactory, initialLatestLearn
 
   return {
     elements, get staged() { return staged; }, get canSave() { return canSave; }, refreshLearnedCode,
-    setLatestLearnedCode(value) { latestLearnedCode = value; }
+    setLatestLearnedCode(value) { latestLearnedCode = value; },
+    get lastLearnRequestAt() { return lastLearnRequestAt; },
+    get stopLearnRequests() { return stopLearnRequests; },
+    runTimer(delay) {
+      const entry = [...timers.entries()].find(([, timer]) => timer.delay === delay);
+      if (!entry) throw new Error(`No timer scheduled for ${delay}ms`);
+      timers.delete(entry[0]);
+      entry[1].callback();
+    }
   };
 }
 
@@ -97,8 +120,8 @@ test('learned-code field starts empty and clears on accessory changes', async ()
     ]
   }], undefined, { code: 'OLD_CODE', capturedAt: Date.now() - 1000 });
   const { elements } = harness;
-  const learnedCode = elements.get('learned-code');
-  const copyButton = elements.get('copy-learned-code');
+  const learnedCode = elements.get('latest-learned-ir-code');
+  const copyButton = elements.get('copy-latest-learned-ir-code');
 
   await new Promise(setImmediate);
   assert.equal(learnedCode.value, '');
@@ -127,9 +150,9 @@ test('clear button removes the learned code and does not restore it on refresh',
     ]
   }]);
   const { elements } = harness;
-  const learnedCode = elements.get('learned-code');
-  const clearButton = elements.get('clear-learned-code');
-  const copyButton = elements.get('copy-learned-code');
+  const learnedCode = elements.get('latest-learned-ir-code');
+  const clearButton = elements.get('clear-latest-learned-ir-code');
+  const copyButton = elements.get('copy-latest-learned-ir-code');
 
   // Ensure the capture timestamp is strictly newer than the editor's initial
   // cutoff even on Windows runners with coarse wall-clock resolution.
@@ -152,7 +175,146 @@ test('clear button removes the learned code and does not restore it on refresh',
   assert.equal(copyButton.disabled, true);
 });
 
-test('Command Data tab is hidden for learning and RF scan accessories', async () => {
+test('regular accessories retain the single-code Learn control', async () => {
+  const harness = await loadConfigEditor([{
+    platform: 'BroadlinkRM',
+    accessories: [
+      { name: 'Switch', type: 'switch' },
+      { name: 'Learn', type: 'learn-code' }
+    ]
+  }]);
+  const { elements } = harness;
+  const learn = elements.get('learn-latest-ir-code');
+  const latestCode = elements.get('latest-learned-ir-code');
+  assert.equal(learn.disabled, false);
+  assert.equal(elements.get('learned-code-panel').hidden, false);
+  assert.equal(elements.get('batch-capture-panel').hidden, true);
+
+  await learn.click();
+  assert.ok(harness.lastLearnRequestAt > 0);
+  harness.setLatestLearnedCode({ code: '', capturedAt: 0, status: 'ready', statusAt: harness.lastLearnRequestAt });
+  await harness.refreshLearnedCode();
+  await new Promise(setImmediate);
+  assert.match(elements.get('latest-learned-ir-status').textContent, /Press a button/);
+
+  await new Promise(resolve => setTimeout(resolve, 5));
+  harness.setLatestLearnedCode({
+    code: 'SINGLE_HEX', capturedAt: Date.now(), status: 'ready', statusAt: harness.lastLearnRequestAt
+  });
+  await harness.refreshLearnedCode();
+  await new Promise(setImmediate);
+  assert.equal(latestCode.value, 'SINGLE_HEX');
+  assert.equal(elements.get('copy-latest-learned-ir-code').disabled, false);
+});
+
+test('multi-code learning advances its ready bar and reveals captured lines when complete', async () => {
+  const harness = await loadConfigEditor([{
+    platform: 'BroadlinkRM',
+    accessories: [
+      { name: 'Switch', type: 'switch' },
+      { name: 'Learn', type: 'learn-code' }
+    ]
+  }]);
+  const { elements } = harness;
+  elements.get('accessory-tab-1').click();
+  const count = elements.get('learn-code-count');
+  const start = elements.get('learn-ir-code');
+  const progress = elements.get('learn-capture-progress');
+  const learnedCode = elements.get('learned-code');
+  count.value = '3';
+
+  await start.click();
+  assert.ok(harness.lastLearnRequestAt > 0, elements.get('learned-code-status').textContent);
+  assert.equal(elements.get('learn-batch-status').textContent, 'Batch started · 1 of 3');
+  assert.deepEqual(progress.children.map(cell => cell.dataset.state), ['pending', 'pending', 'pending']);
+  assert.equal(progress.hidden, false);
+  assert.equal(learnedCode.hidden, true);
+
+  harness.setLatestLearnedCode({ code: '', capturedAt: 0, status: 'ready', statusAt: harness.lastLearnRequestAt });
+  await harness.refreshLearnedCode();
+  await new Promise(setImmediate);
+  assert.deepEqual(progress.children.map(cell => cell.dataset.state), ['active', 'pending', 'pending'], elements.get('learned-code-status').textContent);
+  assert.equal(elements.get('learn-batch-status').textContent, 'Ready for 1 of 3');
+
+  for (let index = 0; index < 3; index++) {
+    await new Promise(resolve => setTimeout(resolve, 5));
+    const capturedAt = Date.now();
+    harness.setLatestLearnedCode({
+      code: `260${index + 1}`,
+      capturedAt,
+      status: 'ready',
+      statusAt: harness.lastLearnRequestAt
+    });
+    await harness.refreshLearnedCode();
+    await new Promise(setImmediate);
+    assert.equal(elements.get('learn-batch-status').textContent,
+      index === 2 ? 'Batch complete' : `Code ${index + 1} received`);
+
+    if (index < 2) {
+      assert.deepEqual(progress.children.map(cell => cell.dataset.state), [
+        ...Array(index + 1).fill('complete'),
+        ...Array(2 - index).fill('pending')
+      ]);
+      harness.runTimer(650);
+      await new Promise(setImmediate);
+      harness.setLatestLearnedCode({
+        code: `260${index + 1}`,
+        capturedAt,
+        status: 'ready',
+        statusAt: harness.lastLearnRequestAt
+      });
+      await harness.refreshLearnedCode();
+      await new Promise(setImmediate);
+      assert.equal(progress.children[index + 1].dataset.state, 'active');
+    }
+  }
+
+  assert.equal(progress.hidden, true);
+  assert.equal(learnedCode.hidden, false);
+  assert.equal(learnedCode.value, '2601\n2602\n2603');
+  assert.equal(elements.get('copy-learned-code').disabled, false);
+  assert.equal(elements.get('learn-batch-status').textContent, 'Batch complete');
+
+  elements.get('settings-tab').click();
+  elements.get('data-tab').click();
+  assert.equal(learnedCode.value, '2601\n2602\n2603');
+  elements.get('accessory-tab-0').click();
+  elements.get('accessory-tab-1').click();
+  assert.equal(learnedCode.value, '2601\n2602\n2603');
+  await elements.get('clear-learned-code').click();
+  assert.equal(learnedCode.value, '');
+});
+
+test('IR learning times out after 30 seconds without a code and queues runtime cancellation', async () => {
+  const harness = await loadConfigEditor([{
+    platform: 'BroadlinkRM',
+    accessories: [
+      { name: 'Switch', type: 'switch' },
+      { name: 'Learn', type: 'learn-code' }
+    ]
+  }]);
+  const { elements } = harness;
+  elements.get('accessory-tab-1').click();
+  const start = elements.get('learn-ir-code');
+  const progress = elements.get('learn-capture-progress');
+  elements.get('learn-code-count').value = '1';
+
+  await start.click();
+  harness.setLatestLearnedCode({ code: '', capturedAt: 0, status: 'ready', statusAt: harness.lastLearnRequestAt });
+  await harness.refreshLearnedCode();
+  await new Promise(setImmediate);
+  assert.equal(progress.children[0].dataset.state, 'active');
+
+  harness.runTimer(30_000);
+  await new Promise(setImmediate);
+  assert.equal(harness.stopLearnRequests, 1);
+  assert.equal(start.disabled, false);
+  assert.equal(progress.hidden, false);
+  assert.equal(elements.get('learn-batch-status').textContent, 'Batch stopped');
+  assert.match(elements.get('learned-code-status').textContent, /No IR code received for 30 seconds/);
+});
+
+test('Learn Code shows Batch Capture while RF learning tools keep the data tab hidden', async () => {
   const harness = await loadConfigEditor([{
     platform: 'BroadlinkRM',
     hideLearnButton: true,
@@ -170,7 +332,13 @@ test('Command Data tab is hidden for learning and RF scan accessories', async ()
   const dataPanel = elements.get('data-panel');
 
   dataTab.click();
-  for (const index of [1, 2, 3]) {
+  elements.get('accessory-tab-1').click();
+  assert.equal(dataTab.hidden, false);
+  assert.equal(dataTab.textContent, 'Batch Capture');
+  assert.equal(settingsPanel.hidden, true);
+  assert.equal(dataPanel.hidden, false);
+
+  for (const index of [2, 3]) {
     elements.get('accessory-tab-' + index).click();
     assert.equal(dataTab.hidden, true);
     assert.equal(settingsPanel.hidden, false);
@@ -179,6 +347,7 @@ test('Command Data tab is hidden for learning and RF scan accessories', async ()
 
   elements.get('accessory-tab-0').click();
   assert.equal(dataTab.hidden, false);
+  assert.equal(dataTab.textContent, 'Command Data');
 });
 
 test('Plugin Config exposes and stages platform visibility and rediscovery settings', async () => {
@@ -351,9 +520,9 @@ test('Plugin Config stages accessory edits without dropping command maps or othe
 
   function element() {
     return {
-      dataset: {}, validity: {}, options: [], classList: { toggle() {} },
+      dataset: {}, validity: {}, options: [], children: [], style: {}, classList: { toggle() {} },
       add(option) { this.options.push(option); },
-      replaceChildren() { this.options.length = 0; },
+      replaceChildren(...children) { this.options.length = 0; this.children = children; },
       addEventListener(event, listener) { this[event] = listener; },
       setAttribute(name, value) { this[name] = value; },
       removeAttribute() {},
@@ -369,7 +538,7 @@ test('Plugin Config stages accessory edits without dropping command maps or othe
     };
   }
 
-  for (const id of ['platform-fields', 'accessory-tabs', 'add-accessory', 'settings-tab', 'data-tab', 'settings-panel', 'data-panel', 'accessory-settings', 'accessory-fields', 'config-status', 'command-data', 'command-data-placeholder', 'command-wrap-lines', 'delete-accessory', 'cancel-accessory', 'accessory-confirmation', 'accessory-confirmation-message', 'confirm-accessory-action', 'dismiss-accessory-action', 'field-disabled', 'learned-code-panel', 'learned-code', 'learned-code-status', 'clear-learned-code', 'copy-learned-code', 'learn-ir-code']) {
+  for (const id of ['platform-fields', 'accessory-tabs', 'add-accessory', 'settings-tab', 'data-tab', 'settings-panel', 'data-panel', 'accessory-settings', 'accessory-fields', 'config-status', 'command-data', 'command-data-placeholder', 'command-wrap-lines', 'delete-accessory', 'cancel-accessory', 'accessory-confirmation', 'accessory-confirmation-message', 'confirm-accessory-action', 'dismiss-accessory-action', 'field-disabled', 'batch-capture-panel', 'single-accessory-data', 'learned-code-panel', 'learned-code', 'learned-code-status', 'learn-code-count', 'learn-capture-progress', 'learn-batch-status', 'clear-learned-code', 'copy-learned-code', 'learn-ir-code', 'latest-learned-ir-code', 'latest-learned-ir-status', 'clear-latest-learned-ir-code', 'copy-latest-learned-ir-code', 'learn-latest-ir-code']) {
     elements.set(id, element());
   }
   const data = elements.get('command-data');

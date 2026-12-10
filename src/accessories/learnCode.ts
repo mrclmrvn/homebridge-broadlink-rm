@@ -27,6 +27,11 @@ export class LearnCodeAccessory extends BaseAccessory {
     return this.startLearning(true);
   }
 
+  /** Stop this accessory's active UI capture, if any. */
+  public stopLearningFromUi(): void {
+    this.stopLearning();
+  }
+
   private startLearning(updateState = false): boolean {
     if (this.disposed) return false;
     if (this.controller) return false;
@@ -35,7 +40,7 @@ export class LearnCodeAccessory extends BaseAccessory {
     // Let HomeKit acknowledge On before any immediate learning failure resets it.
     this.start = setImmediate(() => {
       this.start = undefined;
-      if (!this.disposed) void this.learn(controller);
+      if (!this.disposed) void this.learn(controller, updateState);
     });
     return true;
   }
@@ -49,7 +54,7 @@ export class LearnCodeAccessory extends BaseAccessory {
     }
   }
 
-  private async learn(controller: AbortController): Promise<void> {
+  private async learn(controller: AbortController, reportUiStatus = false): Promise<void> {
     try {
       const device = this.platform.deviceManager.getDevice(this.config.host);
       if (!device) {
@@ -63,7 +68,11 @@ export class LearnCodeAccessory extends BaseAccessory {
       if (!rf) this.log.info(`[${this.name}] Press one IR remote button after the Broadlink enters learning mode`);
       const code = rf ? await device.learnRFData({ signal: controller.signal, onProgress: stage =>
         this.log.info(`[${this.name}] ${stage === 'frequency' ? 'Hold the RF remote button for frequency detection' : 'Release and press the button again to capture the RF code'}`) })
-        : await device.learnData(20000, 1000, controller.signal);
+        : await device.learnData(30000, 1000, controller.signal, () => {
+          if (!reportUiStatus) return;
+          try { this.platform.publishLearnIrStatus('ready'); }
+          catch (error) { this.log.warn(`[${this.name}] Could not report IR readiness to the config UI: ${error instanceof Error ? error.message : error}`); }
+        });
       if (!this.disposed) {
         if (!rf) {
           try { this.platform.publishLearnedCode(code); }
@@ -73,7 +82,13 @@ export class LearnCodeAccessory extends BaseAccessory {
       }
     } catch (error) {
       if (!this.disposed && controller.signal.aborted) this.log.debug(`[${this.name}] Learning cancelled`);
-      else if (!this.disposed) this.log.warn(`[${this.name}] Learning stopped: ${error instanceof Error ? error.message : error}`);
+      else if (!this.disposed) {
+        if (reportUiStatus) {
+          try { this.platform.publishLearnIrStatus('failed'); }
+          catch (publishError) { this.log.warn(`[${this.name}] Could not report IR learning failure to the config UI: ${publishError instanceof Error ? publishError.message : publishError}`); }
+        }
+        this.log.warn(`[${this.name}] Learning stopped: ${error instanceof Error ? error.message : error}`);
+      }
     } finally {
       this.controller = undefined;
       if (!this.disposed) this.service.updateCharacteristic(this.platform.Characteristic.On, false);
