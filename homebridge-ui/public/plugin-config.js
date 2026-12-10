@@ -175,7 +175,7 @@
     copyLearnedCode.disabled = true;
     clearLearnedCodeButton.disabled = true;
     learnCodeCount.disabled = false;
-    learnIrCode.disabled = !findSelectedBatchLearner();
+    updateLearnIrCodeButton();
     learnIrCode.textContent = 'Start capture';
     learnedCodeStatus.textContent = 'Choose how many codes to capture, then start.';
     if (activeLearner && activeScope) {
@@ -275,6 +275,16 @@
       && selected?.scanFrequency !== true ? selected : undefined;
   }
 
+  function isValidLearnBatchCount() {
+    const count = Number(learnCodeCount.value);
+    return Number.isInteger(count) && count >= 2 && count <= 20
+      && (!learnBatchCanResume || count > learnBatchCodes.length);
+  }
+
+  function updateLearnIrCodeButton() {
+    learnIrCode.disabled = !findSelectedBatchLearner() || learnBatchActive || !isValidLearnBatchCount();
+  }
+
   function clearSingleLearnedCode() {
     const activeLearner = singleLearnPending ? singleLearner : undefined;
     const activeScope = singleLearnPending ? singleScope : undefined;
@@ -323,7 +333,7 @@
           learnPending = false;
           learnBatchCanResume = learnBatchCodes.length > 0;
           learnCodeCount.disabled = false;
-          learnIrCode.disabled = !findSelectedBatchLearner();
+          updateLearnIrCodeButton();
           learnIrCode.textContent = 'Start capture';
           clearLearnedCodeButton.disabled = learnedCodeLines.length === 0;
           learnCaptureReady = false;
@@ -368,7 +378,7 @@
           latestLearnedCodeAfter = Date.now();
           learnBatchCanResume = false;
           learnCodeCount.disabled = false;
-          learnIrCode.disabled = !findSelectedBatchLearner();
+          updateLearnIrCodeButton();
           learnIrCode.textContent = 'Start capture';
           learnProgress.hidden = true;
           learnedCode.hidden = false;
@@ -418,7 +428,7 @@
     learnBatchHasCapture = true;
     learnCaptureReady = false;
     learnCodeCount.disabled = false;
-    learnIrCode.disabled = !findSelectedBatchLearner();
+    updateLearnIrCodeButton();
     learnIrCode.textContent = 'Start capture';
     renderLearnProgress();
     clearLearnedCodeButton.disabled = learnedCodeLines.length === 0;
@@ -481,7 +491,7 @@
       learnBatchCanResume = learnBatchCodes.length > 0;
       learnCaptureReady = false;
       learnCodeCount.disabled = false;
-      learnIrCode.disabled = !findSelectedBatchLearner();
+      updateLearnIrCodeButton();
       learnIrCode.textContent = 'Start capture';
       renderLearnProgress();
       clearLearnedCodeButton.disabled = learnedCodeLines.length === 0;
@@ -726,7 +736,7 @@
     singleAccessoryData.hidden = isBatchLearner;
     learnedCodePanel.hidden = isBatchLearner || !findEnabledIrLearner();
     learnLatestIrCode.disabled = !findEnabledIrLearner() || singleLearnPending || learnBatchActive;
-    learnIrCode.disabled = !isBatchLearner || learnBatchActive;
+    updateLearnIrCodeButton();
     const batchLearnerName = findEnabledIrLearner()?.name;
     batchCaptureHint.textContent = `For multiple codes, open the ${batchLearnerName || 'Learn Code'} accessory and use its Batch Capture tab.`;
     if (isBatchLearner) selectSection(1);
@@ -898,7 +908,11 @@
   }
 
   homebridge.disableSaveButton();
-  learnCodeCount.addEventListener('input', () => learnCodeCount.removeAttribute('aria-invalid'));
+  learnCodeCount.addEventListener('input', () => {
+    if (isValidLearnBatchCount()) learnCodeCount.removeAttribute('aria-invalid');
+    else learnCodeCount.setAttribute('aria-invalid', 'true');
+    updateLearnIrCodeButton();
+  });
   commandWrapLines.addEventListener('change', () => {
     commandEditor?.updateOptions({ wordWrap: commandWrapLines.checked ? 'on' : 'off' });
   });
@@ -939,14 +953,16 @@
     const learner = findSelectedBatchLearner();
     if (!learner || learnBatchActive) return;
     const count = Number(learnCodeCount.value);
-    if (!Number.isInteger(count) || count < 1 || count > 20) {
+    if (!Number.isInteger(count) || count < 2 || count > 20) {
       learnCodeCount.setAttribute('aria-invalid', 'true');
-      learnedCodeStatus.textContent = 'Enter a whole number from 1 to 20.';
+      updateLearnIrCodeButton();
+      learnedCodeStatus.textContent = 'Enter a whole number from 2 to 20.';
       learnCodeCount.focus();
       return;
     }
     if (learnBatchCanResume && count <= learnBatchCodes.length) {
       learnCodeCount.setAttribute('aria-invalid', 'true');
+      updateLearnIrCodeButton();
       learnedCodeStatus.textContent = `At least ${learnBatchCodes.length + 1} codes are needed to continue this batch. Clear the codes to start over.`;
       learnCodeCount.focus();
       return;

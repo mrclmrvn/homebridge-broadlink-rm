@@ -32,7 +32,7 @@ async function loadConfigEditor(config, commandEditorFactory, initialLatestLearn
       replaceChildren(...children) { this.options.length = 0; this.children = children; },
       addEventListener(event, listener) { this[event] = listener; },
       setAttribute(name, value) { this[name] = value; },
-      removeAttribute() {},
+      removeAttribute(name) { delete this[name]; },
       focus() {},
       remove() { this.removed = true; },
       append(...children) {
@@ -59,6 +59,7 @@ async function loadConfigEditor(config, commandEditorFactory, initialLatestLearn
     'latest-learned-ir-code', 'latest-learned-ir-status', 'clear-latest-learned-ir-code',
     'copy-latest-learned-ir-code', 'learn-latest-ir-code', 'batch-capture-hint'
   ]) elements.set(id, element());
+  elements.get('learn-code-count').value = '2';
   elements.get('command-data').name = 'data';
   elements.get('command-data').dataset.kind = 'json';
   elements.get('field-disabled').name = 'disabled';
@@ -297,7 +298,7 @@ test('IR learning times out after 30 seconds without a code and queues runtime c
   elements.get('accessory-tab-1').click();
   const start = elements.get('learn-ir-code');
   const progress = elements.get('learn-capture-progress');
-  elements.get('learn-code-count').value = '1';
+  elements.get('learn-code-count').value = '2';
 
   await start.click();
   harness.setLatestLearnedCode({ code: '', capturedAt: 0, status: 'ready', statusAt: harness.lastLearnRequestAt });
@@ -312,6 +313,28 @@ test('IR learning times out after 30 seconds without a code and queues runtime c
   assert.equal(progress.hidden, false);
   assert.equal(elements.get('learn-batch-status').textContent, 'Batch stopped');
   assert.match(elements.get('learned-code-status').textContent, /No IR code received for 30 seconds/);
+});
+
+test('batch capture defaults to two codes and rejects a count of one', async () => {
+  const harness = await loadConfigEditor([{
+    platform: 'BroadlinkRM',
+    accessories: [{ name: 'Learn', type: 'learn-code' }]
+  }]);
+  const count = harness.elements.get('learn-code-count');
+  const start = harness.elements.get('learn-ir-code');
+  assert.equal(count.value, '2');
+
+  count.value = '1';
+  await start.click();
+  assert.equal(harness.lastLearnRequestAt, 0);
+  assert.equal(count['aria-invalid'], 'true');
+  assert.equal(start.disabled, true);
+  assert.match(harness.elements.get('learned-code-status').textContent, /from 2 to 20/);
+
+  count.value = '2';
+  count.input();
+  assert.equal(count['aria-invalid'], undefined);
+  assert.equal(start.disabled, false);
 });
 
 test('Learn Code shows Batch Capture while RF learning tools keep the data tab hidden', async () => {
@@ -539,7 +562,7 @@ test('Plugin Config stages accessory edits without dropping command maps or othe
       replaceChildren(...children) { this.options.length = 0; this.children = children; },
       addEventListener(event, listener) { this[event] = listener; },
       setAttribute(name, value) { this[name] = value; },
-      removeAttribute() {},
+      removeAttribute(name) { delete this[name]; },
       append(...children) {
         for (const child of children) {
           child.parentElement = this;
