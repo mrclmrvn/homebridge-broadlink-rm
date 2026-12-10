@@ -57,7 +57,7 @@ async function loadConfigEditor(config, commandEditorFactory, initialLatestLearn
     'batch-capture-panel', 'single-accessory-data', 'learned-code-panel', 'learned-code', 'learned-code-status',
     'learn-code-count', 'learn-capture-progress', 'learn-batch-status', 'clear-learned-code', 'copy-learned-code', 'learn-ir-code',
     'latest-learned-ir-code', 'latest-learned-ir-status', 'clear-latest-learned-ir-code',
-    'copy-latest-learned-ir-code', 'learn-latest-ir-code'
+    'copy-latest-learned-ir-code', 'learn-latest-ir-code', 'batch-capture-hint'
   ]) elements.set(id, element());
   elements.get('command-data').name = 'data';
   elements.get('command-data').dataset.kind = 'json';
@@ -321,7 +321,7 @@ test('Learn Code shows Batch Capture while RF learning tools keep the data tab h
     hideScanFrequencyButton: true,
     accessories: [
       { name: 'Switch', type: 'switch' },
-      { name: 'Learn IR', type: 'learn-ir' },
+      { name: 'Learn Code Main', type: 'learn-ir' },
       { name: 'Scan Frequency', type: 'learn-code', scanFrequency: true },
       { name: 'Learn RF', type: 'learn-rf' }
     ]
@@ -330,6 +330,8 @@ test('Learn Code shows Batch Capture while RF learning tools keep the data tab h
   const dataTab = elements.get('data-tab');
   const settingsPanel = elements.get('settings-panel');
   const dataPanel = elements.get('data-panel');
+  assert.equal(elements.get('batch-capture-hint').textContent,
+    'For multiple codes, open the Learn Code Main accessory and use its Batch Capture tab.');
 
   dataTab.click();
   elements.get('accessory-tab-1').click();
@@ -538,7 +540,7 @@ test('Plugin Config stages accessory edits without dropping command maps or othe
     };
   }
 
-  for (const id of ['platform-fields', 'accessory-tabs', 'add-accessory', 'settings-tab', 'data-tab', 'settings-panel', 'data-panel', 'accessory-settings', 'accessory-fields', 'config-status', 'command-data', 'command-data-placeholder', 'command-wrap-lines', 'delete-accessory', 'cancel-accessory', 'accessory-confirmation', 'accessory-confirmation-message', 'confirm-accessory-action', 'dismiss-accessory-action', 'field-disabled', 'batch-capture-panel', 'single-accessory-data', 'learned-code-panel', 'learned-code', 'learned-code-status', 'learn-code-count', 'learn-capture-progress', 'learn-batch-status', 'clear-learned-code', 'copy-learned-code', 'learn-ir-code', 'latest-learned-ir-code', 'latest-learned-ir-status', 'clear-latest-learned-ir-code', 'copy-latest-learned-ir-code', 'learn-latest-ir-code']) {
+  for (const id of ['platform-fields', 'accessory-tabs', 'add-accessory', 'settings-tab', 'data-tab', 'settings-panel', 'data-panel', 'accessory-settings', 'accessory-fields', 'config-status', 'command-data', 'command-data-placeholder', 'command-wrap-lines', 'delete-accessory', 'cancel-accessory', 'accessory-confirmation', 'accessory-confirmation-message', 'confirm-accessory-action', 'dismiss-accessory-action', 'field-disabled', 'batch-capture-panel', 'single-accessory-data', 'learned-code-panel', 'learned-code', 'learned-code-status', 'learn-code-count', 'learn-capture-progress', 'learn-batch-status', 'clear-learned-code', 'copy-learned-code', 'learn-ir-code', 'latest-learned-ir-code', 'latest-learned-ir-status', 'clear-latest-learned-ir-code', 'copy-latest-learned-ir-code', 'learn-latest-ir-code', 'batch-capture-hint']) {
     elements.set(id, element());
   }
   const data = elements.get('command-data');

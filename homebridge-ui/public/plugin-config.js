@@ -19,6 +19,7 @@
   const learnedCodePanel = document.getElementById('learned-code-panel');
   const latestLearnedCode = document.getElementById('latest-learned-ir-code');
   const latestLearnedCodeStatus = document.getElementById('latest-learned-ir-status');
+  const batchCaptureHint = document.getElementById('batch-capture-hint');
   const clearLatestLearnedCodeButton = document.getElementById('clear-latest-learned-ir-code');
   const copyLatestLearnedCodeButton = document.getElementById('copy-latest-learned-ir-code');
   const learnLatestIrCode = document.getElementById('learn-latest-ir-code');
@@ -726,6 +727,8 @@
     learnedCodePanel.hidden = isBatchLearner || !findEnabledIrLearner();
     learnLatestIrCode.disabled = !findEnabledIrLearner() || singleLearnPending || learnBatchActive;
     learnIrCode.disabled = !isBatchLearner || learnBatchActive;
+    const batchLearnerName = findEnabledIrLearner()?.name;
+    batchCaptureHint.textContent = `For multiple codes, open the ${batchLearnerName || 'Learn Code'} accessory and use its Batch Capture tab.`;
     if (isBatchLearner) selectSection(1);
     else if (isLearningTool) selectSection(0);
     for (const { field, visible } of settings.values()) {
