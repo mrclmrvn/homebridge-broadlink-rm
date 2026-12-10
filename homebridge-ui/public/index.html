@@ -28,6 +28,13 @@
   #accessory-confirmation:not([hidden]) {
     display: flex;
   }
+  #clear-learned-code:disabled,
+  #copy-learned-code:disabled {
+    color: var(--bs-secondary-color, #6c757d);
+    background-color: var(--bs-tertiary-bg, #f8f9fa);
+    border-color: var(--bs-border-color, #dee2e6);
+    opacity: 1;
+  }
   .command-data-placeholder {
     position: absolute;
     top: 0;
