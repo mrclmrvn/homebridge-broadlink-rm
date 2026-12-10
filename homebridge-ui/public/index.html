@@ -167,20 +167,24 @@
         <textarea id="learned-code" class="form-control font-monospace" rows="5" readonly wrap="off" hidden
           placeholder="Captured codes will appear here, one per line…" aria-describedby="learned-code-status"></textarea>
         <div id="learn-capture-progress" class="learn-capture-progress" hidden aria-hidden="true"></div>
-        <button id="clear-learned-code" class="btn btn-outline-secondary" type="button" aria-label="Clear learned codes" title="Clear learned codes" disabled>
-          <svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
-            <path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0z"/>
-            <path d="M14.5 3a1 1 0 0 1-1 1H13v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4h-.5a1 1 0 0 1 0-2H6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1h3.5a1 1 0 0 1 1 1M4 4v9a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V4zM5.5 3h5a.5.5 0 0 1-.5-.5v-1a.5.5 0 0 1 .5-.5h-2a.5.5 0 0 1 .5.5v1a.5.5 0 0 1-.5.5"/>
-          </svg>
-        </button>
-        <button id="copy-learned-code" class="btn btn-outline-secondary" type="button" aria-label="Copy learned codes" title="Copy learned codes" disabled>
-          <svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
-            <path d="M4 1.5A1.5 1.5 0 0 1 5.5 0h7A1.5 1.5 0 0 1 14 1.5v9a1.5 1.5 0 0 1-1.5 1.5H11v-1h1.5a.5.5 0 0 0 .5-.5v-9a.5.5 0 0 0-.5-.5h-7a.5.5 0 0 0-.5.5V3H4z"/>
-            <path d="M2.5 3A1.5 1.5 0 0 0 1 4.5v10A1.5 1.5 0 0 0 2.5 16h7a1.5 1.5 0 0 0 1.5-1.5v-10A1.5 1.5 0 0 0 9.5 3zM2 4.5a.5.5 0 0 1 .5-.5h7a.5.5 0 0 1 .5.5v10a.5.5 0 0 1-.5.5h-7a.5.5 0 0 1-.5-.5z"/>
-          </svg>
-        </button>
       </div>
-      <div id="learned-code-status" class="form-text" role="status">Choose how many codes to capture, then start.</div>
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2">
+        <div id="learned-code-status" class="form-text" role="status">Choose how many codes to capture, then start.</div>
+        <div class="btn-group flex-shrink-0">
+          <button id="clear-learned-code" class="btn btn-outline-secondary" type="button" aria-label="Clear learned codes" title="Clear learned codes" disabled>
+            <svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0z"/>
+              <path d="M14.5 3a1 1 0 0 1-1 1H13v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4h-.5a1 1 0 0 1 0-2H6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1h3.5a1 1 0 0 1 1 1M4 4v9a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V4zM5.5 3h5a.5.5 0 0 1-.5-.5v-1a.5.5 0 0 1 .5-.5h-2a.5.5 0 0 1 .5.5v1a.5.5 0 0 1-.5.5"/>
+            </svg>
+          </button>
+          <button id="copy-learned-code" class="btn btn-outline-secondary" type="button" aria-label="Copy learned codes" title="Copy learned codes" disabled>
+            <svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M4 1.5A1.5 1.5 0 0 1 5.5 0h7A1.5 1.5 0 0 1 14 1.5v9a1.5 1.5 0 0 1-1.5 1.5H11v-1h1.5a.5.5 0 0 0 .5-.5v-9a.5.5 0 0 0-.5-.5h-7a.5.5 0 0 0-.5.5V3H4z"/>
+              <path d="M2.5 3A1.5 1.5 0 0 0 1 4.5v10A1.5 1.5 0 0 0 2.5 16h7a1.5 1.5 0 0 0 1.5-1.5v-10A1.5 1.5 0 0 0 9.5 3zM2 4.5a.5.5 0 0 1 .5-.5h7a.5.5 0 0 1 .5.5v10a.5.5 0 0 1-.5.5h-7a.5.5 0 0 1-.5-.5z"/>
+            </svg>
+          </button>
+        </div>
+      </div>
     </div>
     <div id="single-accessory-data">
       <div id="learned-code-panel" class="mb-3" hidden>
