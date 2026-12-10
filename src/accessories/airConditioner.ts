@@ -76,6 +76,7 @@ function readFanSpeedCodes(
 export class AirConditionerAccessory extends TimedAccessory {
   private service: Service;
   private fanService?: Service;
+  private autoFanService?: Service;
   private fanSpeedCodes?: FanSpeedCodes;
   private fanSpeedValues: number[] = [];
   private fanStepSize = 1;
@@ -322,14 +323,15 @@ export class AirConditionerAccessory extends TimedAccessory {
     this.service.addLinkedService(service);
     this.fanService = service;
     service.getCharacteristic(C.Active).onGet(() => this.targetHeatingCoolingState === 0 ? 0 : 1)
-      .onSet(value => {
+      .onSet(value => this.serialize(async () => {
         const active = Number(value);
         if (![0, 1].includes(active)) throw new Error('Invalid AC fan active state');
         const current = this.targetHeatingCoolingState === 0 ? 0 : 1;
-        if (active !== current) {
-          throw new Error(`Use the Thermostat Cool or Off control to change ${this.name} power`);
-        }
-      });
+        if (active === current) return;
+        await this.setTargetHeatingCoolingState(active
+          ? this.lastMode || (this.config.heatOnly ? 1 : 2)
+          : 0);
+      }));
     if (this.fanSpeedValues.length) {
       const rotationSpeed = service.getCharacteristic(C.RotationSpeed)
         .setProps({ minValue: this.fanSpeedValues[0], maxValue: this.fanSpeedValues[this.fanSpeedValues.length - 1], minStep: this.fanStepSize })
@@ -345,8 +347,17 @@ export class AirConditionerAccessory extends TimedAccessory {
         .setProps({ validValues: [C.TargetFanState.MANUAL, C.TargetFanState.AUTO] })
         .onGet(() => this.targetFanState)
         .onSet(value => this.serialize(() => this.setTargetFanState(value)));
+      const autoFanService = this.accessory.getServiceById(this.platform.Service.Switch, 'fan-auto')
+        || this.accessory.addService(this.platform.Service.Switch, `${this.name} Fan Auto`, 'fan-auto');
+      this.service.addLinkedService(autoFanService);
+      this.autoFanService = autoFanService;
+      autoFanService.getCharacteristic(C.On).onGet(() => this.targetFanState === C.TargetFanState.AUTO)
+        .onSet(value => this.serialize(() => this.setTargetFanState(Number(value)
+          ? C.TargetFanState.AUTO : C.TargetFanState.MANUAL)));
     } else if (service.testCharacteristic(C.TargetFanState)) {
       service.removeCharacteristic(service.getCharacteristic(C.TargetFanState));
+      const autoFanService = this.accessory.getServiceById(this.platform.Service.Switch, 'fan-auto');
+      if (autoFanService) this.accessory.removeService(autoFanService);
     }
   }
 
@@ -360,6 +371,7 @@ export class AirConditionerAccessory extends TimedAccessory {
     if (this.fanService.testCharacteristic(C.TargetFanState)) {
       this.fanService.updateCharacteristic(C.TargetFanState, this.targetFanState);
     }
+    if (this.autoFanService) this.autoFanService.updateCharacteristic(C.On, this.targetFanState === C.TargetFanState.AUTO);
   }
 
   private getCurrentHeatingCoolingState(): CharacteristicValue {

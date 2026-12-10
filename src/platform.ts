@@ -9,10 +9,10 @@ import {
 } from 'homebridge';
 import { IRScheduler } from './helpers/irScheduler';
 import { ExternalStateStore } from './helpers/externalState';
-import { publishLearnedCode } from './helpers/learnedCode';
+import { consumeLearnIrRequest, publishLearnedCode } from './helpers/learnedCode';
 import { PLATFORM_NAME, PLUGIN_NAME } from './settings';
 import { DeviceManager } from './deviceManager';
-import { createAccessoryInstance, BaseAccessory } from './accessories';
+import { createAccessoryInstance, BaseAccessory, LearnCodeAccessory } from './accessories';
 
 const pluginVersion: string = require('../package.json').version;
 
@@ -24,6 +24,8 @@ export class BroadlinkRMPlatform implements DynamicPlatformPlugin {
   public readonly deviceManager: DeviceManager;
   public readonly irScheduler: IRScheduler;
   private stopped = false;
+  private learnRequestTimer?: NodeJS.Timeout;
+  private processingLearnRequest = false;
   private readonly externalIds = new Set<string>();
   private externalStateStore?: ExternalStateStore;
 
@@ -52,6 +54,7 @@ export class BroadlinkRMPlatform implements DynamicPlatformPlugin {
 
     this.api.on('shutdown', () => {
       this.stopped = true;
+      if (this.learnRequestTimer) clearInterval(this.learnRequestTimer);
       for (const instance of this.instances.values()) instance.dispose();
       this.deviceManager.closeAll();
     });
@@ -233,6 +236,39 @@ export class BroadlinkRMPlatform implements DynamicPlatformPlugin {
     }
 
     this.log.info(`[${PLATFORM_NAME}] Platform ready with ${this.instances.size} active accessories.`);
+    if ([...this.instances.values()].some(instance => instance instanceof LearnCodeAccessory)) {
+      this.learnRequestTimer = setInterval(() => void this.processLearnIrRequest(), 250);
+      this.learnRequestTimer.unref?.();
+    }
+  }
+
+  private async processLearnIrRequest(): Promise<void> {
+    if (this.stopped || this.processingLearnRequest) return;
+    this.processingLearnRequest = true;
+    try {
+      const request = consumeLearnIrRequest(this.api.user.storagePath(), this.learnedCodeScope());
+      if (!request) return;
+      const accessory = [...this.accessories.values()].find(candidate => {
+        const config = candidate.context.config;
+        return config?.name === request.name
+          && String(config?.host || '') === String(request.host || '')
+          && config?.disabled !== true
+          && ['learn-ir', 'learn-code'].includes(String(config?.type || '').toLowerCase())
+          && config?.scanFrequency !== true;
+      });
+      const instance = accessory && this.instances.get(accessory.UUID);
+      if (!(instance instanceof LearnCodeAccessory)) {
+        this.log.warn(`[${PLATFORM_NAME}] UI requested IR learning for an accessory that is not active: "${request.name}".`);
+        return;
+      }
+      if (!instance.startLearningFromUi()) {
+        this.log.warn(`[${PLATFORM_NAME}] IR learning is already active for "${request.name}".`);
+      }
+    } catch (error) {
+      this.log.warn(`[${PLATFORM_NAME}] Could not start IR learning from the config UI: ${error instanceof Error ? error.message : error}`);
+    } finally {
+      this.processingLearnRequest = false;
+    }
   }
 }
 

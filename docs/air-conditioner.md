@@ -42,9 +42,10 @@ when per-temperature speed codes are configured. It does not require another
 accessory entry. HomeKit may display the linked fan controls separately from the
 Thermostat tile. Each numeric key is a RotationSpeed percentage; the optional
 `auto` key enables the fan Auto/Manual selector.
-The linked fan's Active state follows the thermostat; use the thermostat's
-Cool or Off control to change AC power. Fan speed is limited to the configured
-percentages, so it cannot be set to zero.
+The linked fan's Active state follows the thermostat and can also turn the AC
+on or off. Fan speed is limited to the configured percentages, so it cannot be
+set to zero. When Auto fan codes are configured, an `Auto` switch is also
+linked to the AC for Home apps that do not show Fanv2's Auto/Manual setting.
 
 ```json
 {
