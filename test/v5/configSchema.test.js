@@ -396,6 +396,12 @@ test('captured codes use the themed read-only Monaco editor with numbered unwrap
   });
   assert.equal(elements.get('learned-code-editor').hidden, false);
   assert.equal(elements.get('learned-code').hidden, true);
+
+  await start.click();
+  assert.equal(elements.get('learned-code').value, '');
+  assert.equal(elements.get('learned-code-editor').hidden, true);
+  assert.equal(elements.get('cancel-learn-capture').hidden, false);
+  await elements.get('cancel-learn-capture').click();
 });
 
 test('batch capture defaults to two codes and rejects a count of one', async () => {

@@ -1066,7 +1066,10 @@
       learnedCodeAfter = Date.now();
       learnedCodeRequest++;
       learnBatchCodes = [];
-      learnBatchHasCapture = learnedCodeLines.length > 0;
+      learnedCodeLines = [];
+      learnedCode.value = '';
+      syncLearnedCodeEditor();
+      learnBatchHasCapture = false;
     }
     learnBatchActive = true;
     cancelLearnCapture.hidden = false;
