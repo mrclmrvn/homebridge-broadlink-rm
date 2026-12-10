@@ -60,6 +60,9 @@ async function loadConfigEditor(config, commandEditorFactory, initialLatestLearn
     'copy-latest-learned-ir-code', 'learn-latest-ir-code', 'batch-capture-hint'
   ]) elements.set(id, element());
   elements.get('learn-code-count').value = '2';
+  elements.get('learned-code').value = '';
+  elements.get('clear-learned-code').disabled = true;
+  elements.get('copy-learned-code').disabled = true;
   elements.get('command-data').name = 'data';
   elements.get('command-data').dataset.kind = 'json';
   elements.get('field-disabled').name = 'disabled';
@@ -285,7 +288,12 @@ test('multi-code learning advances its ready bar and reveals captured lines when
   elements.get('accessory-tab-1').click();
   assert.equal(learnedCode.value, '2601\n2602\n2603');
   await elements.get('clear-learned-code').click();
+  await new Promise(setImmediate);
   assert.equal(learnedCode.value, '');
+  assert.equal(learnedCode.hidden, false);
+  assert.equal(elements.get('learned-code-editor').hidden, true);
+  assert.equal(elements.get('clear-learned-code').disabled, true);
+  assert.equal(elements.get('copy-learned-code').disabled, true);
 });
 
 test('IR learning times out after 30 seconds without a code and queues runtime cancellation', async () => {
@@ -474,6 +482,13 @@ test('Plugin Config initially opens Learn Code accessories on Settings', async (
   assert.equal(elements.get('data-panel').hidden, true);
   assert.equal(elements.get('settings-tab')['aria-selected'], 'true');
   assert.equal(elements.get('data-tab').textContent, 'Batch Capture');
+
+  elements.get('data-tab').click();
+  await new Promise(setImmediate);
+  assert.equal(elements.get('learned-code').hidden, false);
+  assert.equal(elements.get('learned-code').value, '');
+  assert.equal(elements.get('clear-learned-code').disabled, true);
+  assert.equal(elements.get('copy-learned-code').disabled, true);
 });
 
 test('Plugin Config exposes and stages platform visibility and rediscovery settings', async () => {

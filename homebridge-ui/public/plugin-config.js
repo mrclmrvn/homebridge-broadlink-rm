@@ -172,7 +172,7 @@
     learnAdvanceTimer = undefined;
     learnedCode.value = '';
     syncLearnedCodeEditor();
-    hideLearnedCodeOutput();
+    void showLearnedCodeOutput();
     learnProgress.hidden = true;
     cancelLearnCapture.hidden = true;
     learnBatchStatus.hidden = true;
@@ -471,8 +471,12 @@
     updateLearnIrCodeButton();
     learnIrCode.textContent = 'Start capture';
     renderLearnProgress();
+    learnProgress.hidden = true;
+    void showLearnedCodeOutput();
     clearLearnedCodeButton.disabled = learnedCodeLines.length === 0;
-    clearLearnedCodeButton.hidden = learnedCodeLines.length === 0;
+    clearLearnedCodeButton.hidden = false;
+    copyLearnedCode.disabled = learnedCodeLines.length === 0;
+    copyLearnedCode.hidden = false;
     setLearnBatchStatus('stopped', 'Batch stopped');
     learnedCodeStatus.textContent = learnBatchCodes.length
       ? `Capture cancelled after ${learnBatchCodes.length} of ${learnBatchTotal} codes. Captured codes are kept; start again to resume.`
@@ -769,6 +773,10 @@
 
   async function showLearnedCodeOutput() {
     await ensureLearnedCodeEditor();
+    if (learnBatchActive) {
+      hideLearnedCodeOutput();
+      return;
+    }
     if (learnedCodeEditor) {
       learnedCodeEditorHost.hidden = false;
       learnedCode.hidden = true;
@@ -1208,6 +1216,7 @@
     if (!errors.has('data')) syncCommandData();
     if (index === 1) {
       void showCommandEditor();
+      if (findSelectedBatchLearner() && !learnBatchActive) void showLearnedCodeOutput();
     }
     return true;
   });

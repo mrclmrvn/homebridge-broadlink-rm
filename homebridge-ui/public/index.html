@@ -156,9 +156,9 @@
           <label for="learn-code-count" class="form-label">Number of codes</label>
           <input id="learn-code-count" class="form-control" type="number" min="2" max="20" step="1" value="2" inputmode="numeric">
         </div>
-        <span id="learn-batch-status" class="learn-batch-status" data-state="started" hidden>Batch started</span>
         <button id="learn-ir-code" class="btn btn-outline-primary" type="button" disabled>Start capture</button>
-        <button id="cancel-learn-capture" class="btn btn-outline-secondary" type="button" hidden>Cancel capture</button>
+        <button id="cancel-learn-capture" class="btn btn-outline-secondary" type="button" hidden>Cancel</button>
+        <span id="learn-batch-status" class="learn-batch-status ms-auto" data-state="started" hidden>Batch started</span>
       </div>
       <div class="form-label">Captured IR hex codes (one per line)</div>
       <div class="input-group">
@@ -169,7 +169,7 @@
         <div id="learn-capture-progress" class="learn-capture-progress" hidden aria-hidden="true"></div>
       </div>
       <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2">
-        <div id="learned-code-status" class="form-text" role="status">Choose how many codes to capture, then start.</div>
+        <div id="learned-code-status" class="form-text flex-grow-1" role="status">Choose how many codes to capture, then start.</div>
         <div class="btn-group flex-shrink-0">
           <button id="clear-learned-code" class="btn btn-outline-secondary" type="button" aria-label="Clear learned codes" title="Clear learned codes" disabled>
             <svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
