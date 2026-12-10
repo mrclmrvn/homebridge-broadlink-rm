@@ -230,6 +230,56 @@ test('RM sensor commands and signed decimal readings match legacy and RM4 layout
   assert.deepEqual(await legacy.checkSensors(), { temperature: 20.5 });
 });
 
+test('sensor reads reuse the last sample during IR/RF learning without sending sensor commands', async t => {
+  for (const mode of ['IR', 'RF']) await t.test(mode, async t => {
+    const { device } = fixture(t);
+    device.isAuthenticated = true;
+    const commands = [];
+    device.sendPacket = async (_packetType, payload) => {
+      const command = payload.readUInt32LE(2);
+      commands.push(command);
+      if (command === 0x24) return inner(command, Buffer.from([24, 50, 55, 25]));
+      if (command === 0x1a) return inner(command, Buffer.from([1, 0, 0, 0, 0]));
+      if (command === 4) return inner(command, Buffer.from('b20002000102', 'hex'));
+      return inner(command);
+    };
+    assert.deepEqual(await device.checkSensors(), { temperature: 24.5, humidity: 55.25 });
+
+    let enteredPause;
+    const paused = new Promise(resolve => { enteredPause = resolve; });
+    let resume;
+    const gate = new Promise(resolve => { resume = resolve; });
+    device.pause = async () => { enteredPause(); await gate; };
+    const learning = mode === 'IR' ? device.learnData(30000, 1000) : device.learnRFData();
+    await paused;
+    assert.deepEqual(await device.checkSensors(), { temperature: 24.5, humidity: 55.25 });
+    assert.equal(commands.filter(command => command === 0x24).length, 1);
+
+    resume();
+    assert.equal(await learning, 'b20002000102');
+    assert.equal(commands.filter(command => command === 0x24).length, 1);
+  });
+});
+
+test('sensor reads during learning fail clearly when no earlier sample exists', async t => {
+  const { device } = fixture(t);
+  device.isAuthenticated = true;
+  device.sendPacket = async (_packetType, payload) => {
+    const command = payload.readUInt32LE(2);
+    return inner(command, command === 4 ? Buffer.from([1]) : Buffer.alloc(0));
+  };
+  let enteredPause;
+  const paused = new Promise(resolve => { enteredPause = resolve; });
+  let resume;
+  const gate = new Promise(resolve => { resume = resolve; });
+  device.pause = async () => { enteredPause(); await gate; };
+  const learning = device.learnData(30000, 1000);
+  await paused;
+  await assert.rejects(device.checkSensors(), /No sensor reading is available while learning/);
+  resume();
+  await assert.rejects(learning, /Truncated learned code/);
+});
+
 test('RM4 sensor reads accept the alternate 0xef command response used by legacy-supported firmware', async t => {
   const { socket, device } = fixture(t);
   await device.auth();

@@ -17,6 +17,7 @@ function learningFailure(stage: string, error: unknown): Error {
 
 export class RMDevice extends BroadlinkDevice {
   private learning = false;
+  private lastSensorReading?: { temperature?: number; humidity?: number };
 
   private async command(command: number, data: Buffer = Buffer.alloc(0), signal?: AbortSignal): Promise<Buffer> {
     return this.synchronized(async () => {
@@ -169,13 +170,23 @@ export class RMDevice extends BroadlinkDevice {
   }
 
   public async checkSensors(signal?: AbortSignal): Promise<{ temperature?: number; humidity?: number }> {
-    if (this.learning) throw new Error('Sensor polling is paused while learning');
+    // Sensor commands can interrupt the RM's IR/RF capture protocol. Keep
+    // HomeKit sensor reads available by returning the last complete sample
+    // while learning is active, then resume live polling when it finishes.
+    if (this.learning) {
+      if (this.lastSensorReading) return { ...this.lastSensorReading };
+      throw new Error('No sensor reading is available while learning');
+    }
     const body = await this.command(this.typeInfo.isRM4 ? RMSubCommand.CHECK_SENSORS_RM4 : RMSubCommand.CHECK_SENSORS, undefined, signal);
+    let reading: { temperature?: number; humidity?: number };
     if (this.typeInfo.isRM4) {
       if (body.length < 4) throw new Error('Truncated RM4 sensor response');
-      return { temperature: body.readInt8(0) + body.readInt8(1) / 100, humidity: body[2] + body[3] / 100 };
+      reading = { temperature: body.readInt8(0) + body.readInt8(1) / 100, humidity: body[2] + body[3] / 100 };
+    } else {
+      if (body.length < 2) throw new Error('Truncated RM sensor response');
+      reading = { temperature: body.readInt8(0) + body.readInt8(1) / 10 };
     }
-    if (body.length < 2) throw new Error('Truncated RM sensor response');
-    return { temperature: body.readInt8(0) + body.readInt8(1) / 10 };
+    this.lastSensorReading = reading;
+    return { ...reading };
   }
 }
