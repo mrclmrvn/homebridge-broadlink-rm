@@ -17,6 +17,7 @@
   const learnedCodePanel = document.getElementById('learned-code-panel');
   const learnedCode = document.getElementById('learned-code');
   const learnedCodeStatus = document.getElementById('learned-code-status');
+  const clearLearnedCodeButton = document.getElementById('clear-learned-code');
   const copyLearnedCode = document.getElementById('copy-learned-code');
   const learnIrCode = document.getElementById('learn-ir-code');
   const instructions = 'Use JSON Config for platform settings or editing options outside the accessory schema.';
@@ -95,6 +96,7 @@
     learnPending = false;
     clearTimeout(learnPendingTimer);
     learnedCode.value = '';
+    clearLearnedCodeButton.disabled = true;
     copyLearnedCode.disabled = true;
     learnIrCode.disabled = !findEnabledIrLearner();
     learnedCodeStatus.textContent = 'Click Learn, then press a button on your IR remote.';
@@ -202,10 +204,12 @@
         clearTimeout(learnPendingTimer);
         learnIrCode.disabled = false;
         learnedCode.value = response.code;
+        clearLearnedCodeButton.disabled = false;
         copyLearnedCode.disabled = false;
         learnedCodeStatus.textContent = 'Captured code is ready to copy into command data.';
       } else {
         learnedCode.value = '';
+        clearLearnedCodeButton.disabled = true;
         copyLearnedCode.disabled = true;
         if (!learnPending) learnedCodeStatus.textContent = 'Click Learn, then press a button on your IR remote.';
       }
@@ -611,6 +615,14 @@
   homebridge.disableSaveButton();
   commandWrapLines.addEventListener('change', () => {
     commandEditor?.updateOptions({ wordWrap: commandWrapLines.checked ? 'on' : 'off' });
+  });
+  clearLearnedCodeButton.addEventListener('click', () => {
+    learnedCodeAfter = Date.now();
+    learnedCodeRequest++;
+    learnedCode.value = '';
+    clearLearnedCodeButton.disabled = true;
+    copyLearnedCode.disabled = true;
+    if (!learnPending) learnedCodeStatus.textContent = 'Code cleared. Click Learn to capture another code.';
   });
   copyLearnedCode.addEventListener('click', async () => {
     if (!learnedCode.value) return;

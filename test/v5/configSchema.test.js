@@ -50,7 +50,7 @@ async function loadConfigEditor(config, commandEditorFactory, initialLatestLearn
     'command-data-placeholder',
     'command-wrap-lines', 'delete-accessory', 'cancel-accessory', 'accessory-confirmation',
     'accessory-confirmation-message', 'confirm-accessory-action', 'dismiss-accessory-action', 'field-disabled',
-    'learned-code-panel', 'learned-code', 'learned-code-status', 'copy-learned-code'
+    'learned-code-panel', 'learned-code', 'learned-code-status', 'clear-learned-code', 'copy-learned-code', 'learn-ir-code'
   ]) elements.set(id, element());
   elements.get('command-data').name = 'data';
   elements.get('command-data').dataset.kind = 'json';
@@ -64,6 +64,10 @@ async function loadConfigEditor(config, commandEditorFactory, initialLatestLearn
     createBroadlinkCommandEditor: commandEditorFactory,
     setInterval(callback) { refreshLearnedCode = callback; return 1; },
     clearInterval() {},
+    setTimeout() { return 1; },
+    clearTimeout() {},
+    setTimeout() { return 1; },
+    clearTimeout() {},
     Option: function Option(text, value) { this.text = text; this.value = String(value); },
     homebridge: {
       getPluginConfig: async () => structuredClone(config),
@@ -112,6 +116,38 @@ test('learned-code field starts empty and clears on accessory changes', async ()
   assert.equal(copyButton.disabled, true);
   await new Promise(setImmediate);
   assert.equal(learnedCode.value, '');
+});
+
+test('clear button removes the learned code and does not restore it on refresh', async () => {
+  const harness = await loadConfigEditor([{
+    platform: 'BroadlinkRM',
+    accessories: [
+      { name: 'Switch', type: 'switch' },
+      { name: 'Learn', type: 'learn-code' }
+    ]
+  }]);
+  const { elements } = harness;
+  const learnedCode = elements.get('learned-code');
+  const clearButton = elements.get('clear-learned-code');
+  const copyButton = elements.get('copy-learned-code');
+
+  await new Promise(setImmediate);
+  harness.setLatestLearnedCode({ code: 'CAPTURED_HEX', capturedAt: Date.now() });
+  harness.refreshLearnedCode();
+  await new Promise(setImmediate);
+  assert.equal(learnedCode.value, 'CAPTURED_HEX');
+  assert.equal(clearButton.disabled, false);
+  assert.equal(copyButton.disabled, false);
+
+  await clearButton.click();
+  assert.equal(learnedCode.value, '');
+  assert.equal(clearButton.disabled, true);
+  assert.equal(copyButton.disabled, true);
+
+  harness.refreshLearnedCode();
+  await new Promise(setImmediate);
+  assert.equal(learnedCode.value, '');
+  assert.equal(copyButton.disabled, true);
 });
 
 test('Command Data tab is hidden for learning and RF scan accessories', async () => {
@@ -331,7 +367,7 @@ test('Plugin Config stages accessory edits without dropping command maps or othe
     };
   }
 
-  for (const id of ['platform-fields', 'accessory-tabs', 'add-accessory', 'settings-tab', 'data-tab', 'settings-panel', 'data-panel', 'accessory-settings', 'accessory-fields', 'config-status', 'command-data', 'command-data-placeholder', 'command-wrap-lines', 'delete-accessory', 'cancel-accessory', 'accessory-confirmation', 'accessory-confirmation-message', 'confirm-accessory-action', 'dismiss-accessory-action', 'field-disabled', 'learned-code-panel', 'learned-code', 'learned-code-status', 'copy-learned-code']) {
+  for (const id of ['platform-fields', 'accessory-tabs', 'add-accessory', 'settings-tab', 'data-tab', 'settings-panel', 'data-panel', 'accessory-settings', 'accessory-fields', 'config-status', 'command-data', 'command-data-placeholder', 'command-wrap-lines', 'delete-accessory', 'cancel-accessory', 'accessory-confirmation', 'accessory-confirmation-message', 'confirm-accessory-action', 'dismiss-accessory-action', 'field-disabled', 'learned-code-panel', 'learned-code', 'learned-code-status', 'clear-learned-code', 'copy-learned-code', 'learn-ir-code']) {
     elements.set(id, element());
   }
   const data = elements.get('command-data');
@@ -361,6 +397,8 @@ test('Plugin Config stages accessory edits without dropping command maps or othe
     window: { addEventListener() {} },
     setInterval() { return 1; },
     clearInterval() {},
+    setTimeout() { return 1; },
+    clearTimeout() {},
     Option: function Option(text, value) { this.text = text; this.value = String(value); },
     homebridge: {
       getPluginConfig: async () => structuredClone(original),
