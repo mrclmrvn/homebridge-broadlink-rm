@@ -217,7 +217,8 @@ in the config UI and choose how many codes to capture (2–20). The status light
 turns green when the RM is ready for the next button and red after a code is
 captured or while the next capture is being prepared. Captured codes appear in
 order, one per line, and can be copied together. Each press has a 30-second
-window; if no code is received, the active learning session is stopped. Regular
+window; if no code is received, the active learning session is stopped. Use
+Cancel capture to stop sooner while keeping codes already received. Regular
 accessories keep the single-code Learn controls under Command Data.
 `learn-rf` performs a Pro model's RF learning workflow with stage
 prompts and a 60-second default deadline. The legacy separate scan-frequency
