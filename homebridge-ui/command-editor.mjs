@@ -10,7 +10,7 @@ globalThis.MonacoEnvironment = {
   }
 };
 
-globalThis.createBroadlinkCommandEditor = (container, value, darkMode) => editor.create(container, {
+globalThis.createBroadlinkCommandEditor = (container, value, darkMode, options = {}) => editor.create(container, {
   value,
   language: 'json',
   theme: darkMode ? 'vs-dark' : 'vs',
@@ -19,5 +19,6 @@ globalThis.createBroadlinkCommandEditor = (container, value, darkMode) => editor
   wordWrap: 'off',
   minimap: { enabled: false },
   scrollBeyondLastLine: false,
-  tabSize: 2
+  tabSize: 2,
+  ...options
 });

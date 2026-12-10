@@ -47,9 +47,16 @@
     display: none;
   }
   #learned-code[hidden],
+  #learned-code-editor[hidden],
   #clear-learned-code[hidden],
   #copy-learned-code[hidden] {
     display: none;
+  }
+  .learned-code-editor {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 10rem;
+    overflow: hidden;
   }
   .learn-capture-step {
     min-width: 0;
@@ -153,9 +160,11 @@
         <button id="learn-ir-code" class="btn btn-outline-primary" type="button" disabled>Start capture</button>
         <button id="cancel-learn-capture" class="btn btn-outline-secondary" type="button" hidden>Cancel capture</button>
       </div>
-      <label for="learned-code" class="form-label">Captured IR hex codes (one per line)</label>
+      <div class="form-label">Captured IR hex codes (one per line)</div>
       <div class="input-group">
-        <textarea id="learned-code" class="form-control font-monospace" rows="5" readonly
+        <div id="learned-code-editor" class="learned-code-editor border rounded" role="region"
+          aria-label="Captured IR hex codes" hidden></div>
+        <textarea id="learned-code" class="form-control font-monospace" rows="5" readonly wrap="off" hidden
           placeholder="Captured codes will appear here, one per line…" aria-describedby="learned-code-status"></textarea>
         <div id="learn-capture-progress" class="learn-capture-progress" hidden aria-hidden="true"></div>
         <button id="clear-learned-code" class="btn btn-outline-secondary" type="button" aria-label="Clear learned codes" title="Clear learned codes" disabled>

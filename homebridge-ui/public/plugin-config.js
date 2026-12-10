@@ -24,6 +24,7 @@
   const copyLatestLearnedCodeButton = document.getElementById('copy-latest-learned-ir-code');
   const learnLatestIrCode = document.getElementById('learn-latest-ir-code');
   const learnedCode = document.getElementById('learned-code');
+  const learnedCodeEditorHost = document.getElementById('learned-code-editor');
   const learnedCodeStatus = document.getElementById('learned-code-status');
   const learnCodeCount = document.getElementById('learn-code-count');
   const learnProgress = document.getElementById('learn-capture-progress');
@@ -93,6 +94,8 @@
   let revision = 0;
   let commandEditor;
   let loadingEditor = false;
+  let learnedCodeEditor;
+  let loadingLearnedCodeEditor = false;
   let switchingAccessory = false;
   let pending = Promise.resolve();
   let pendingConfirmationAction;
@@ -168,7 +171,8 @@
     clearTimeout(learnAdvanceTimer);
     learnAdvanceTimer = undefined;
     learnedCode.value = '';
-    learnedCode.hidden = false;
+    syncLearnedCodeEditor();
+    hideLearnedCodeOutput();
     learnProgress.hidden = true;
     cancelLearnCapture.hidden = true;
     learnBatchStatus.hidden = true;
@@ -373,6 +377,7 @@
         learnCaptureReady = false;
         clearTimeout(learnPendingTimer);
         learnedCode.value = learnedCodeLines.join('\n');
+        syncLearnedCodeEditor();
         renderLearnProgress();
         setLearnBatchStatus('captured', `Code ${learnBatchCodes.length} received`);
 
@@ -385,7 +390,7 @@
           updateLearnIrCodeButton();
           learnIrCode.textContent = 'Start capture';
           learnProgress.hidden = true;
-          learnedCode.hidden = false;
+          void showLearnedCodeOutput();
           setLearnBatchStatus('complete', 'Batch complete');
           clearLearnedCodeButton.hidden = false;
           copyLearnedCode.hidden = false;
@@ -732,6 +737,48 @@
     }
   }
 
+  async function ensureLearnedCodeEditor() {
+    if (learnedCodeEditor || loadingLearnedCodeEditor || !globalThis.createBroadlinkCommandEditor) return;
+    loadingLearnedCodeEditor = true;
+    try {
+      const darkMode = await homebridge.userCurrentLightingMode?.() === 'dark';
+      learnedCodeEditor = globalThis.createBroadlinkCommandEditor(
+        learnedCodeEditorHost,
+        learnedCode.value,
+        darkMode,
+        { language: 'plaintext', readOnly: true, wordWrap: 'off', lineNumbers: 'on', ariaLabel: 'Captured IR hex codes' }
+      );
+    } catch {
+      learnedCodeEditor?.dispose();
+      learnedCodeEditor = undefined;
+    } finally {
+      loadingLearnedCodeEditor = false;
+    }
+  }
+
+  function syncLearnedCodeEditor() {
+    if (learnedCodeEditor && learnedCodeEditor.getValue() !== learnedCode.value) {
+      learnedCodeEditor.setValue(learnedCode.value);
+    }
+  }
+
+  function hideLearnedCodeOutput() {
+    learnedCodeEditorHost.hidden = true;
+    learnedCode.hidden = true;
+  }
+
+  async function showLearnedCodeOutput() {
+    await ensureLearnedCodeEditor();
+    if (learnedCodeEditor) {
+      learnedCodeEditorHost.hidden = false;
+      learnedCode.hidden = true;
+      learnedCodeEditor.layout?.();
+    } else {
+      learnedCodeEditorHost.hidden = true;
+      learnedCode.hidden = false;
+    }
+  }
+
   function renderAccessory() {
     const accessory = accessories[selectedAccessory];
     learnedCodeRequest++;
@@ -982,8 +1029,14 @@
     if (copied) {
       learnedCodeStatus.textContent = 'Copied. Paste the codes into command data.';
     } else {
-      learnedCode.focus();
-      learnedCode.select();
+      if (learnedCodeEditor) {
+        const model = learnedCodeEditor.getModel();
+        if (model) learnedCodeEditor.setSelection(model.getFullModelRange());
+        learnedCodeEditor.focus();
+      } else {
+        learnedCode.focus();
+        learnedCode.select();
+      }
       learnedCodeStatus.textContent = 'Code selected. Press Cmd+C or Ctrl+C to copy it.';
     }
   });
@@ -1023,7 +1076,7 @@
     createLearnProgress(count);
     renderLearnProgress();
     learnProgress.hidden = false;
-    learnedCode.hidden = true;
+    hideLearnedCodeOutput();
     clearLearnedCodeButton.hidden = true;
     copyLearnedCode.hidden = true;
     learnCodeCount.disabled = true;
