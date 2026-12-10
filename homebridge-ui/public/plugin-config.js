@@ -1111,6 +1111,7 @@
     selectSection(findSelectedBatchLearner() ? 1 : 0);
     return true;
   });
+  selectSection(0);
   addAccessoryTab.addEventListener('click', () => {
     if (errors.size) {
       status.textContent = 'Fix the current accessory’s invalid field before adding another. ' +

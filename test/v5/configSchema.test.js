@@ -352,6 +352,18 @@ test('Learn Code shows Batch Capture while RF learning tools keep the data tab h
   assert.equal(dataTab.textContent, 'Command Data');
 });
 
+test('Plugin Config initially opens Learn Code accessories on Settings', async () => {
+  const harness = await loadConfigEditor([{
+    platform: 'BroadlinkRM',
+    accessories: [{ name: 'Learn Code Main', type: 'learn-code' }]
+  }]);
+  const { elements } = harness;
+  assert.equal(elements.get('settings-panel').hidden, false);
+  assert.equal(elements.get('data-panel').hidden, true);
+  assert.equal(elements.get('settings-tab')['aria-selected'], 'true');
+  assert.equal(elements.get('data-tab').textContent, 'Batch Capture');
+});
+
 test('Plugin Config exposes and stages platform visibility and rediscovery settings', async () => {
   const samplePlatform = require('../../config-sample.json').platforms[0];
   assert.equal(samplePlatform.disableDiscovery, false);
