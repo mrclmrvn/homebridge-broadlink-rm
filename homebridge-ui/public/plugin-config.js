@@ -17,7 +17,9 @@
   const learnedCodePanel = document.getElementById('learned-code-panel');
   const learnedCode = document.getElementById('learned-code');
   const learnedCodeStatus = document.getElementById('learned-code-status');
+  const clearLearnedCodeButton = document.getElementById('clear-learned-code');
   const copyLearnedCode = document.getElementById('copy-learned-code');
+  const learnIrCode = document.getElementById('learn-ir-code');
   const instructions = 'Use JSON Config for platform settings or editing options outside the accessory schema.';
   const addAccessoryTab = document.getElementById('add-accessory');
   const controls = new Map([
@@ -85,13 +87,19 @@
   let learnedCodeTimer;
   let learnedCodeRequest = 0;
   let learnedCodeAfter = Date.now();
+  let learnPending = false;
+  let learnPendingTimer;
 
   function clearLearnedCode() {
     learnedCodeAfter = Date.now();
     learnedCodeRequest++;
+    learnPending = false;
+    clearTimeout(learnPendingTimer);
     learnedCode.value = '';
+    clearLearnedCodeButton.disabled = true;
     copyLearnedCode.disabled = true;
-    learnedCodeStatus.textContent = 'Start the Learn IR accessory to capture a code.';
+    learnIrCode.disabled = !findEnabledIrLearner();
+    learnedCodeStatus.textContent = 'Click Learn, then press a button on your IR remote.';
   }
 
   const platformSettings = [
@@ -168,13 +176,17 @@
     return '@mrclmrvn/homebridge-broadlink-rm:' + (block?.name || 'BroadlinkRM');
   }
 
-  function hasEnabledIrLearner() {
+  function findEnabledIrLearner() {
     const selected = accessories[selectedAccessory];
-    if (['learn-ir', 'learn-code'].includes(String(selected?.type || '').toLowerCase())) return false;
+    if (['learn-ir', 'learn-code'].includes(String(selected?.type || '').toLowerCase())) return undefined;
     const block = blocks.find(item => Array.isArray(item?.accessories) && item.accessories.includes(selected));
-    return block?.accessories?.some(accessory =>
+    return block?.accessories?.find(accessory =>
       accessory?.disabled !== true && ['learn-ir', 'learn-code'].includes(String(accessory?.type || '').toLowerCase())
       && accessory?.scanFrequency !== true);
+  }
+
+  function hasEnabledIrLearner() {
+    return Boolean(findEnabledIrLearner());
   }
 
   async function refreshLearnedCode() {
@@ -188,13 +200,18 @@
       const response = await homebridge.request('/latest-learned-ir-code', { scope: selectedScope() });
       if (request !== learnedCodeRequest) return;
       if (typeof response?.code === 'string' && response.code && response.capturedAt > learnedCodeAfter) {
+        learnPending = false;
+        clearTimeout(learnPendingTimer);
+        learnIrCode.disabled = false;
         learnedCode.value = response.code;
+        clearLearnedCodeButton.disabled = false;
         copyLearnedCode.disabled = false;
         learnedCodeStatus.textContent = 'Captured code is ready to copy into command data.';
       } else {
         learnedCode.value = '';
+        clearLearnedCodeButton.disabled = true;
         copyLearnedCode.disabled = true;
-        learnedCodeStatus.textContent = 'Start the Learn IR accessory to capture a code.';
+        if (!learnPending) learnedCodeStatus.textContent = 'Click Learn, then press a button on your IR remote.';
       }
     } catch {
       learnedCodeStatus.textContent = 'Could not read the latest capture. Reopen Settings and try again.';
@@ -599,6 +616,14 @@
   commandWrapLines.addEventListener('change', () => {
     commandEditor?.updateOptions({ wordWrap: commandWrapLines.checked ? 'on' : 'off' });
   });
+  clearLearnedCodeButton.addEventListener('click', () => {
+    learnedCodeAfter = Date.now();
+    learnedCodeRequest++;
+    learnedCode.value = '';
+    clearLearnedCodeButton.disabled = true;
+    copyLearnedCode.disabled = true;
+    if (!learnPending) learnedCodeStatus.textContent = 'Code cleared. Click Learn to capture another code.';
+  });
   copyLearnedCode.addEventListener('click', async () => {
     if (!learnedCode.value) return;
     try {
@@ -625,6 +650,30 @@
       learnedCode.focus();
       learnedCode.select();
       learnedCodeStatus.textContent = 'Code selected. Press Cmd+C or Ctrl+C to copy it.';
+    }
+  });
+  learnIrCode.addEventListener('click', async () => {
+    const learner = findEnabledIrLearner();
+    if (!learner || learnPending) return;
+    clearLearnedCode();
+    learnPending = true;
+    learnIrCode.disabled = true;
+    learnedCodeStatus.textContent = 'Starting IR capture. Press a button on the remote now.';
+    learnPendingTimer = setTimeout(() => {
+      learnPending = false;
+      learnIrCode.disabled = !findEnabledIrLearner();
+      if (!learnedCode.value) learnedCodeStatus.textContent = 'No code captured yet. Click Learn to try again.';
+    }, 22_000);
+    try {
+      await homebridge.request('/start-learn-ir', {
+        scope: selectedScope(), name: learner.name, host: learner.host || ''
+      });
+      learnedCodeStatus.textContent = 'Learning IR. Press a button on the remote now.';
+    } catch {
+      learnPending = false;
+      clearTimeout(learnPendingTimer);
+      learnIrCode.disabled = false;
+      learnedCodeStatus.textContent = 'Could not start IR capture. Check that the Learn Code accessory is available.';
     }
   });
   try {
@@ -832,5 +881,8 @@
   learnedCodeTimer = setInterval(() => {
     if (!document.hidden) void refreshLearnedCode();
   }, 1500);
-  window.addEventListener('pagehide', () => clearInterval(learnedCodeTimer), { once: true });
+  window.addEventListener('pagehide', () => {
+    clearInterval(learnedCodeTimer);
+    clearTimeout(learnPendingTimer);
+  }, { once: true });
 })();
