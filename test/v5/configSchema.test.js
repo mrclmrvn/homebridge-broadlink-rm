@@ -131,7 +131,9 @@ test('clear button removes the learned code and does not restore it on refresh',
   const clearButton = elements.get('clear-learned-code');
   const copyButton = elements.get('copy-learned-code');
 
-  await new Promise(setImmediate);
+  // Ensure the capture timestamp is strictly newer than the editor's initial
+  // cutoff even on Windows runners with coarse wall-clock resolution.
+  await new Promise(resolve => setTimeout(resolve, 25));
   harness.setLatestLearnedCode({ code: 'CAPTURED_HEX', capturedAt: Date.now() });
   harness.refreshLearnedCode();
   await new Promise(setImmediate);
