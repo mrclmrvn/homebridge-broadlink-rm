@@ -1,13 +1,24 @@
 const { createHash } = require('node:crypto');
 const { readFile } = require('node:fs/promises');
 const { join } = require('node:path');
+const { queueLearnIrRequest } = require('../dist/helpers/learnedCode');
 
 import('@homebridge/plugin-ui-utils').then(({ HomebridgePluginUiServer }) => {
   class UiServer extends HomebridgePluginUiServer {
     constructor() {
       super();
       this.onRequest('/latest-learned-ir-code', this.latestLearnedIrCode.bind(this));
+      this.onRequest('/start-learn-ir', this.startLearnIr.bind(this));
       this.ready();
+    }
+
+    async startLearnIr(payload = {}) {
+      if (typeof payload.scope !== 'string' || payload.scope.length > 512
+        || typeof payload.name !== 'string' || typeof payload.host !== 'string') {
+        throw new Error('Invalid IR learning request');
+      }
+      queueLearnIrRequest(this.homebridgeStoragePath, payload.scope, payload.name, payload.host || undefined);
+      return { queued: true };
     }
 
     async latestLearnedIrCode(payload = {}) {

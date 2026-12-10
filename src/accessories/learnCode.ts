@@ -14,20 +14,39 @@ export class LearnCodeAccessory extends BaseAccessory {
     this.service.getCharacteristic(platform.Characteristic.On).onGet(() => Boolean(this.controller))
       .onSet(value => {
         if (!value) {
-          this.controller?.abort();
-          if (this.start) { clearImmediate(this.start); this.start = undefined; this.controller = undefined; }
+          this.stopLearning();
           return;
         }
         if (this.disposed) throw new Error('Accessory has shut down');
-        if (!this.controller) {
-          const controller = this.controller = new AbortController();
-          // Let HomeKit acknowledge On before any immediate learning failure resets it.
-          this.start = setImmediate(() => {
-            this.start = undefined;
-            if (!this.disposed) void this.learn(controller);
-          });
-        }
+        this.startLearning();
       });
+  }
+
+  /** Start this accessory's existing IR capture flow from the config UI request. */
+  public startLearningFromUi(): boolean {
+    return this.startLearning(true);
+  }
+
+  private startLearning(updateState = false): boolean {
+    if (this.disposed) return false;
+    if (this.controller) return false;
+    const controller = this.controller = new AbortController();
+    if (updateState) this.service.updateCharacteristic(this.platform.Characteristic.On, true);
+    // Let HomeKit acknowledge On before any immediate learning failure resets it.
+    this.start = setImmediate(() => {
+      this.start = undefined;
+      if (!this.disposed) void this.learn(controller);
+    });
+    return true;
+  }
+
+  private stopLearning(): void {
+    this.controller?.abort();
+    if (this.start) {
+      clearImmediate(this.start);
+      this.start = undefined;
+      this.controller = undefined;
+    }
   }
 
   private async learn(controller: AbortController): Promise<void> {
