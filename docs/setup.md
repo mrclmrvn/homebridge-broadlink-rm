@@ -213,7 +213,7 @@ press one IR remote button toward the RM, and copy the logged hex code. The
 Homebridge IR button waits up to 20 seconds and resets off when done. Capture
 one button at a time. Writes acknowledge immediately; Off and shutdown abort the
 operation. For multiple codes, open the Learn Code accessory's Batch Capture tab
-in the config UI and choose how many codes to capture (1–20). The status light
+in the config UI and choose how many codes to capture (2–20). The status light
 turns green when the RM is ready for the next button and red after a code is
 captured or while the next capture is being prepared. Captured codes appear in
 order, one per line, and can be copied together. Each press has a 30-second
