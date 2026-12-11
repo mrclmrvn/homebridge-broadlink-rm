@@ -802,8 +802,7 @@
     updateLearnIrCodeButton();
     const batchLearnerName = findEnabledIrLearner()?.name;
     batchCaptureHint.textContent = `For multiple codes, open the ${batchLearnerName || 'Learn Code'} accessory and use its Batch Capture tab.`;
-    if (isBatchLearner) selectSection(1);
-    else if (isLearningTool) selectSection(0);
+    if (isLearningTool && !isBatchLearner) selectSection(0);
     for (const { field, visible } of settings.values()) {
       field.hidden = Boolean(visible && !visible({ accessories }, [selectedAccessory]));
     }

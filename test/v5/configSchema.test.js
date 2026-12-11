@@ -543,6 +543,30 @@ test('Plugin Config initially opens Learn Code accessories on Settings', async (
   assert.equal(elements.get('copy-learned-code').disabled, true);
 });
 
+test('editing any Learn Code setting keeps the Settings tab selected', async () => {
+  const harness = await loadConfigEditor([{
+    platform: 'BroadlinkRM',
+    accessories: [{ name: 'Learn Code Main', type: 'learn-code', host: '192.168.1.100' }]
+  }]);
+  const { elements } = harness;
+  const form = elements.get('accessory-settings');
+  for (const [name, value] of [['name', 'Learn Code Updated'], ['type', 'learn-code'], ['host', '192.168.1.101']]) {
+    const control = elements.get('field-' + name);
+    control.value = value;
+    form.input({ target: control });
+    assert.equal(elements.get('settings-tab')['aria-selected'], 'true', `after editing ${name}`);
+    assert.equal(elements.get('settings-panel').hidden, false, `after editing ${name}`);
+    assert.equal(elements.get('data-panel').hidden, true, `after editing ${name}`);
+  }
+
+  const disabled = elements.get('field-disabled');
+  disabled.checked = true;
+  form.input({ target: disabled });
+  assert.equal(elements.get('settings-tab')['aria-selected'], 'true', 'after editing disabled');
+  assert.equal(elements.get('settings-panel').hidden, false, 'after editing disabled');
+  assert.equal(elements.get('data-panel').hidden, true, 'after editing disabled');
+});
+
 test('Plugin Config exposes and stages platform visibility and rediscovery settings', async () => {
   const samplePlatform = require('../../config-sample.json').platforms[0];
   assert.equal(samplePlatform.disableDiscovery, false);
