@@ -62,7 +62,6 @@ async function loadConfigEditor(config, commandEditorFactory, initialLatestLearn
   for (const id of [
     'platform-fields', 'accessory-tabs', 'add-accessory', 'settings-tab', 'data-tab', 'settings-panel', 'data-panel',
     'accessory-settings', 'accessory-fields', 'config-status', 'command-data', 'command-editor',
-    'command-data-placeholder',
     'command-wrap-lines', 'delete-accessory', 'cancel-accessory', 'accessory-confirmation',
     'accessory-confirmation-message', 'confirm-accessory-action', 'dismiss-accessory-action', 'field-disabled',
     'batch-capture-panel', 'single-accessory-data', 'learned-code-panel', 'learned-code-editor', 'learned-code', 'learned-code-status',
@@ -643,8 +642,10 @@ test('Plugin Config exposes and stages platform visibility and rediscovery setti
 
 test('command editor shows type-specific JSON examples and links to the sample config', async () => {
   const commandEditor = {
-    updateOptions() {},
+    options: {},
+    updateOptions(options) { Object.assign(this.options, options); },
     onDidChangeModelContent(listener) { this.onContentChange = listener; },
+    onDidFocusEditorWidget(listener) { this.onFocus = listener; },
     setValue(value) { this.value = value; },
     getValue() { return this.value; }
   };
@@ -659,7 +660,6 @@ test('command editor shows type-specific JSON examples and links to the sample c
     ]
   }], () => commandEditor);
   const { elements } = harness;
-  const placeholder = elements.get('command-data-placeholder');
   const commandData = elements.get('command-data');
   const fanControls = elements.get('settings-panel').children
     .find(fieldset => fieldset.children[0].textContent === 'Fan controls');
@@ -667,7 +667,8 @@ test('command editor shows type-specific JSON examples and links to the sample c
 
   assert.equal(commandData.value, '');
   assert.match(commandData.placeholder, /"fanSpeedCodes"/);
-  assert.match(placeholder.textContent, /"fanSpeedCodes"/);
+  assert.match(commandEditor.value, /"fanSpeedCodes"/);
+  assert.equal(commandEditor.options.readOnly, true);
   assert.equal(fanNote.hidden, false);
   assert.match(fanNote.textContent, /define fanSpeedCodes in the Command Data JSON editor/);
   assert.match(fanNote.textContent, /codes for each mode, temperature, and fan speed/);
@@ -681,6 +682,7 @@ test('command editor shows type-specific JSON examples and links to the sample c
 
   elements.get('accessory-tab-2').click();
   assert.match(commandData.placeholder, /"on": "YOUR_ON_HEX"/);
+  assert.match(commandEditor.value, /"on": "YOUR_ON_HEX"/);
   assert.doesNotMatch(commandData.placeholder, /"fanSpeedCodes"/);
   assert.equal(fanNote.hidden, true);
 
@@ -689,10 +691,13 @@ test('command editor shows type-specific JSON examples and links to the sample c
 
   elements.get('data-tab').click();
   await new Promise(setImmediate);
-  assert.equal(placeholder.hidden, false);
+  assert.equal(commandEditor.options.readOnly, true);
+  commandEditor.onFocus();
+  assert.equal(commandEditor.value, '');
+  assert.equal(commandEditor.options.readOnly, false);
   commandEditor.value = '{"on":"YOUR_ON_HEX"}';
   commandEditor.onContentChange();
-  assert.equal(placeholder.hidden, true);
+  assert.equal(commandEditor.options.readOnly, false);
 });
 
 test('configuration hides unrelated settings for each accessory type', () => {
@@ -780,7 +785,7 @@ test('Plugin Config stages accessory edits without dropping command maps or othe
     };
   }
 
-  for (const id of ['platform-fields', 'accessory-tabs', 'add-accessory', 'settings-tab', 'data-tab', 'settings-panel', 'data-panel', 'accessory-settings', 'accessory-fields', 'config-status', 'command-data', 'command-data-placeholder', 'command-wrap-lines', 'delete-accessory', 'cancel-accessory', 'accessory-confirmation', 'accessory-confirmation-message', 'confirm-accessory-action', 'dismiss-accessory-action', 'field-disabled', 'batch-capture-panel', 'single-accessory-data', 'learned-code-panel', 'learned-code-editor', 'learned-code', 'learned-code-status', 'learn-code-count', 'learn-capture-until-finished', 'learn-batch-status', 'clear-learned-code', 'copy-learned-code', 'learn-ir-code', 'stop-learn-capture', 'latest-learned-ir-code', 'latest-learned-ir-status', 'clear-latest-learned-ir-code', 'copy-latest-learned-ir-code', 'learn-latest-ir-code', 'batch-capture-hint']) {
+  for (const id of ['platform-fields', 'accessory-tabs', 'add-accessory', 'settings-tab', 'data-tab', 'settings-panel', 'data-panel', 'accessory-settings', 'accessory-fields', 'config-status', 'command-data', 'command-wrap-lines', 'delete-accessory', 'cancel-accessory', 'accessory-confirmation', 'accessory-confirmation-message', 'confirm-accessory-action', 'dismiss-accessory-action', 'field-disabled', 'batch-capture-panel', 'single-accessory-data', 'learned-code-panel', 'learned-code-editor', 'learned-code', 'learned-code-status', 'learn-code-count', 'learn-capture-until-finished', 'learn-batch-status', 'clear-learned-code', 'copy-learned-code', 'learn-ir-code', 'stop-learn-capture', 'latest-learned-ir-code', 'latest-learned-ir-status', 'clear-latest-learned-ir-code', 'copy-latest-learned-ir-code', 'learn-latest-ir-code', 'batch-capture-hint']) {
     elements.set(id, element());
   }
   const data = elements.get('command-data');

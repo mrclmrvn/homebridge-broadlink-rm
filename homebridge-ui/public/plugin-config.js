@@ -12,7 +12,6 @@
   const status = document.getElementById('config-status');
   const commandData = document.getElementById('command-data');
   const commandEditorHost = document.getElementById('command-editor');
-  const commandDataPlaceholder = document.getElementById('command-data-placeholder');
   const commandWrapLines = document.getElementById('command-wrap-lines');
   const batchCapturePanel = document.getElementById('batch-capture-panel');
   const singleAccessoryData = document.getElementById('single-accessory-data');
@@ -93,6 +92,7 @@
   let properties;
   let revision = 0;
   let commandEditor;
+  let commandPlaceholderActive = false;
   let loadingEditor = false;
   let learnedCodeEditor;
   let loadingLearnedCodeEditor = false;
@@ -702,6 +702,18 @@
         updateCommandPlaceholder(accessories[selectedAccessory]);
         commandData.dispatchEvent(new Event('input', { bubbles: true }));
       });
+      commandEditor.onDidFocusEditorWidget?.(() => {
+        if (!commandPlaceholderActive) return;
+        commandPlaceholderActive = false;
+        commandEditorHost.classList.remove('command-editor-placeholder');
+        commandEditor.updateOptions({ readOnly: false });
+        switchingAccessory = true;
+        try {
+          commandEditor.setValue('');
+        } finally {
+          switchingAccessory = false;
+        }
+      });
       commandData.classList.add('d-none');
       updateCommandPlaceholder(accessories[selectedAccessory]);
     } catch {
@@ -871,8 +883,19 @@
   function updateCommandPlaceholder(accessory) {
     const example = JSON.stringify(exampleCommandData(accessory), null, 2);
     commandData.placeholder = example;
-    commandDataPlaceholder.textContent = example;
-    commandDataPlaceholder.hidden = !commandEditor || commandData.value.trim() !== '';
+    if (!commandEditor) return;
+    commandPlaceholderActive = commandData.value.trim() === '';
+    const displayedValue = commandPlaceholderActive ? example : commandData.value;
+    commandEditorHost.classList.toggle('command-editor-placeholder', commandPlaceholderActive);
+    commandEditor.updateOptions({ readOnly: commandPlaceholderActive });
+    if (commandEditor.getValue() !== displayedValue) {
+      switchingAccessory = true;
+      try {
+        commandEditor.setValue(displayedValue);
+      } finally {
+        switchingAccessory = false;
+      }
+    }
   }
 
   function commandDataValue(accessory) {

@@ -25,6 +25,9 @@
     max-width: 100%;
     overflow-wrap: anywhere;
   }
+  .command-editor-placeholder .view-lines {
+    opacity: 0.55;
+  }
   #accessory-confirmation:not([hidden]) {
     display: flex;
   }
@@ -93,20 +96,6 @@
   .learn-batch-status[data-state="stopped"] {
     background: #f8d7da;
     color: #842029;
-  }
-  .command-data-placeholder {
-    position: absolute;
-    top: 0;
-    left: 4.5rem;
-    right: 0.75rem;
-    margin: 0;
-    padding: 0.5rem 0 0;
-    overflow: hidden;
-    background: transparent;
-    color: var(--bs-secondary-color, #6c757d);
-    font-size: 13px;
-    line-height: 19px;
-    pointer-events: none;
   }
   @media (min-width: 576px) {
     .broadlink-fields {
@@ -220,7 +209,6 @@
     </div>
     <div class="position-relative">
       <div id="command-editor" class="border rounded" style="height: 20rem" hidden></div>
-      <pre id="command-data-placeholder" class="command-data-placeholder font-monospace" aria-hidden="true" hidden></pre>
     </div>
     <textarea id="command-data" name="data" data-kind="json" class="form-control font-monospace"
       rows="10" spellcheck="false" autocomplete="off" aria-describedby="config-status"
