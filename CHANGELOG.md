@@ -4,6 +4,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.0.14] — 2026-12-11
+
+### Added
+
+- Add batch IR capture to the Learn Code accessory, with fixed-count and
+  continuous capture modes, a stop control, and a 30-second timeout.
+
+### Changed
+
+- Keep captured codes visible in a numbered, read-only editor, and clear the
+  list when a new batch starts.
+- Render context-aware JSON examples in Monaco and clear the placeholder on
+  focus without treating it as saved command data.
+- Keep Settings active while editing Learn Code accessories and identify the
+  dynamically named Learn Code accessory in the batch capture guidance.
+- Group the code count and Continuous capture controls.
+
 ## [5.0.13] — 2026-12-10
 
 ### Added
