@@ -25,22 +25,77 @@
     max-width: 100%;
     overflow-wrap: anywhere;
   }
+  .command-editor-placeholder .view-lines {
+    opacity: 0.55;
+  }
   #accessory-confirmation:not([hidden]) {
     display: flex;
   }
-  .command-data-placeholder {
-    position: absolute;
-    top: 0;
-    left: 4.5rem;
-    right: 0.75rem;
-    margin: 0;
-    padding: 0.5rem 0 0;
-    overflow: hidden;
-    background: transparent;
+  #clear-learned-code:disabled,
+  #copy-learned-code:disabled,
+  #clear-latest-learned-ir-code:disabled,
+  #copy-latest-learned-ir-code:disabled {
     color: var(--bs-secondary-color, #6c757d);
-    font-size: 13px;
-    line-height: 19px;
-    pointer-events: none;
+    background-color: var(--bs-tertiary-bg, #f8f9fa);
+    border-color: var(--bs-border-color, #dee2e6);
+    opacity: 1;
+  }
+  #learned-code[hidden],
+  #learned-code-editor[hidden],
+  #clear-learned-code[hidden],
+  #copy-learned-code[hidden] {
+    display: none;
+  }
+  .learned-code-editor {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 10rem;
+    overflow: hidden;
+  }
+  #learn-ir-code.learn-capture-active {
+    position: relative;
+    border-color: #198754;
+    background-color: #198754;
+    color: #fff;
+    opacity: 1;
+    cursor: default;
+  }
+  #learn-ir-code.learn-capture-active::before {
+    display: inline-block;
+    width: .55rem;
+    height: .55rem;
+    margin-right: .55rem;
+    border-radius: 50%;
+    background: currentColor;
+    content: "";
+    animation: learn-capture-pulse 1.2s ease-in-out infinite;
+  }
+  @keyframes learn-capture-pulse {
+    50% { opacity: .3; transform: scale(.75); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #learn-ir-code.learn-capture-active::before { animation: none; }
+  }
+  .learn-batch-status {
+    display: inline-block;
+    border-radius: 50rem;
+    padding: .35em .65em;
+    font-size: .75em;
+    font-weight: 600;
+  }
+  .learn-batch-status[data-state="started"],
+  .learn-batch-status[data-state="captured"],
+  .learn-batch-status[data-state="ready"] {
+    background: #d1e7dd;
+    color: #0f5132;
+  }
+  .learn-batch-status[data-state="complete"] {
+    background: #d1e7dd;
+    color: #0f5132;
+  }
+  .learn-batch-status[data-state="stopped"] {
+    background: #f8d7da;
+    color: #842029;
   }
   @media (min-width: 576px) {
     .broadlink-fields {
@@ -80,27 +135,72 @@
     </div>
   </div>
   <div id="data-panel" role="tabpanel" aria-labelledby="data-tab" hidden>
-    <div id="learned-code-panel" class="mb-3" hidden>
-      <label for="learned-code" class="form-label">Latest learned IR hex code</label>
-      <div class="input-group">
-        <input id="learned-code" class="form-control font-monospace" type="text" readonly
-          placeholder="Waiting for an IR capture…" aria-describedby="learned-code-status">
-        <button id="clear-learned-code" class="btn btn-outline-secondary" type="button" aria-label="Clear learned code" title="Clear learned code" disabled>
-          <svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
-            <path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0z"/>
-            <path d="M14.5 3a1 1 0 0 1-1 1H13v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4h-.5a1 1 0 0 1 0-2H6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1h3.5a1 1 0 0 1 1 1M4 4v9a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V4zM5.5 3h5a.5.5 0 0 1-.5-.5v-1a.5.5 0 0 1 .5-.5h-2a.5.5 0 0 1 .5.5v1a.5.5 0 0 1-.5.5"/>
-          </svg>
-        </button>
-        <button id="copy-learned-code" class="btn btn-outline-secondary" type="button" aria-label="Copy learned code" title="Copy learned code" disabled>
-          <svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
-            <path d="M4 1.5A1.5 1.5 0 0 1 5.5 0h7A1.5 1.5 0 0 1 14 1.5v9a1.5 1.5 0 0 1-1.5 1.5H11v-1h1.5a.5.5 0 0 0 .5-.5v-9a.5.5 0 0 0-.5-.5h-7a.5.5 0 0 0-.5.5V3H4z"/>
-            <path d="M2.5 3A1.5 1.5 0 0 0 1 4.5v10A1.5 1.5 0 0 0 2.5 16h7a1.5 1.5 0 0 0 1.5-1.5v-10A1.5 1.5 0 0 0 9.5 3zM2 4.5a.5.5 0 0 1 .5-.5h7a.5.5 0 0 1 .5.5v10a.5.5 0 0 1-.5.5h-7a.5.5 0 0 1-.5-.5z"/>
-          </svg>
-        </button>
-        <button id="learn-ir-code" class="btn btn-outline-primary" type="button" disabled>Learn</button>
+    <div id="batch-capture-panel" class="mb-3" hidden>
+      <div class="d-flex flex-wrap align-items-end gap-3 mb-2">
+        <div>
+          <label for="learn-code-count" class="form-label">Number of codes</label>
+          <div class="input-group">
+            <input id="learn-code-count" class="form-control" style="max-width: 14rem" type="number" min="2" max="20" step="1" value="2" inputmode="numeric">
+            <div class="input-group-text d-flex align-items-center gap-2">
+              <input id="learn-capture-until-finished" class="form-check-input m-0" type="checkbox">
+              <label for="learn-capture-until-finished" class="form-check-label mb-0">Continuous capture</label>
+            </div>
+          </div>
+        </div>
+        <div class="btn-group">
+          <button id="learn-ir-code" class="btn btn-outline-primary" type="button" disabled>Start capture</button>
+          <button id="stop-learn-capture" class="btn btn-outline-danger" type="button" hidden>STOP</button>
+        </div>
+        <span id="learn-batch-status" class="learn-batch-status ms-auto" data-state="started" role="status" hidden>Batch started</span>
       </div>
-      <div id="learned-code-status" class="form-text" role="status">Click Learn, then press a button on your IR remote.</div>
+      <div class="form-label">Captured IR hex codes (one per line)</div>
+      <div class="input-group">
+        <div id="learned-code-editor" class="learned-code-editor border rounded" role="region"
+          aria-label="Captured IR hex codes" hidden></div>
+        <textarea id="learned-code" class="form-control font-monospace" rows="5" readonly wrap="off" hidden
+          placeholder="Captured codes will appear here, one per line…" aria-describedby="learned-code-status"></textarea>
+      </div>
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2">
+        <div id="learned-code-status" class="form-text flex-grow-1" role="status">Choose a count or use continuous capture, then start.</div>
+        <div class="btn-group flex-shrink-0">
+          <button id="clear-learned-code" class="btn btn-outline-secondary" type="button" aria-label="Clear learned codes" title="Clear learned codes" disabled>
+            <svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0z"/>
+              <path d="M14.5 3a1 1 0 0 1-1 1H13v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4h-.5a1 1 0 0 1 0-2H6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1h3.5a1 1 0 0 1 1 1M4 4v9a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V4zM5.5 3h5a.5.5 0 0 1-.5-.5v-1a.5.5 0 0 1 .5-.5h-2a.5.5 0 0 1 .5.5v1a.5.5 0 0 1-.5.5"/>
+            </svg>
+          </button>
+          <button id="copy-learned-code" class="btn btn-outline-secondary" type="button" aria-label="Copy learned codes" title="Copy learned codes" disabled>
+            <svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M4 1.5A1.5 1.5 0 0 1 5.5 0h7A1.5 1.5 0 0 1 14 1.5v9a1.5 1.5 0 0 1-1.5 1.5H11v-1h1.5a.5.5 0 0 0 .5-.5v-9a.5.5 0 0 0-.5-.5h-7a.5.5 0 0 0-.5.5V3H4z"/>
+              <path d="M2.5 3A1.5 1.5 0 0 0 1 4.5v10A1.5 1.5 0 0 0 2.5 16h7a1.5 1.5 0 0 0 1.5-1.5v-10A1.5 1.5 0 0 0 9.5 3zM2 4.5a.5.5 0 0 1 .5-.5h7a.5.5 0 0 1 .5.5v10a.5.5 0 0 1-.5.5h-7a.5.5 0 0 1-.5-.5z"/>
+            </svg>
+          </button>
+        </div>
+      </div>
     </div>
+    <div id="single-accessory-data">
+      <div id="learned-code-panel" class="mb-3" hidden>
+        <label for="latest-learned-ir-code" class="form-label">Latest learned IR hex code</label>
+        <div class="input-group">
+          <input id="latest-learned-ir-code" class="form-control font-monospace" type="text" readonly
+            placeholder="Waiting for an IR capture…" aria-describedby="latest-learned-ir-status">
+          <button id="clear-latest-learned-ir-code" class="btn btn-outline-secondary" type="button" aria-label="Clear learned code" title="Clear learned code" disabled>
+            <svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0z"/>
+              <path d="M14.5 3a1 1 0 0 1-1 1H13v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4h-.5a.5.5 0 0 1 0-2H6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1h3.5a1 1 0 0 1 1 1M4 4v9a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V4z"/>
+            </svg>
+          </button>
+          <button id="copy-latest-learned-ir-code" class="btn btn-outline-secondary" type="button" aria-label="Copy learned code" title="Copy learned code" disabled>
+            <svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M4 1.5A1.5 1.5 0 0 1 5.5 0h7A1.5 1.5 0 0 1 14 1.5v9a1.5 1.5 0 0 1-1.5 1.5H11v-1h1.5a.5.5 0 0 0 .5-.5v-9a.5.5 0 0 0-.5-.5h-7a.5.5 0 0 0-.5.5V3H4z"/>
+              <path d="M2.5 3A1.5 1.5 0 0 0 1 4.5v10A1.5 1.5 0 0 0 2.5 16h7a1.5 1.5 0 0 0 1.5-1.5v-10A1.5 1.5 0 0 0 9.5 3zM2 4.5a.5.5 0 0 1 .5-.5h7a.5.5 0 0 1 .5.5v10a.5.5 0 0 1-.5.5h-7a.5.5 0 0 1-.5-.5z"/>
+            </svg>
+          </button>
+          <button id="learn-latest-ir-code" class="btn btn-outline-primary" type="button" disabled>Learn</button>
+        </div>
+        <div id="latest-learned-ir-status" class="form-text" role="status">Click Learn, then press a button on your IR remote.</div>
+        <div id="batch-capture-hint" class="form-text">For multiple codes, open the Learn Code accessory and use its Batch Capture tab.</div>
+      </div>
     <label for="command-data" class="form-label">IR/RF command data (JSON)</label>
     <p class="form-text">For more examples, see the
       <a href="https://github.com/mrclmrvn/homebridge-broadlink-rm/blob/master/config-sample.json"
@@ -111,11 +211,11 @@
     </div>
     <div class="position-relative">
       <div id="command-editor" class="border rounded" style="height: 20rem" hidden></div>
-      <pre id="command-data-placeholder" class="command-data-placeholder font-monospace" aria-hidden="true" hidden></pre>
     </div>
     <textarea id="command-data" name="data" data-kind="json" class="form-control font-monospace"
       rows="10" spellcheck="false" autocomplete="off" aria-describedby="config-status"
       placeholder='{"on":"YOUR_ON_HEX","off":"YOUR_OFF_HEX"}'></textarea>
+    </div>
   </div>
 </form>
 

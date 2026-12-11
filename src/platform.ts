@@ -9,7 +9,7 @@ import {
 } from 'homebridge';
 import { IRScheduler } from './helpers/irScheduler';
 import { ExternalStateStore } from './helpers/externalState';
-import { consumeLearnIrRequest, publishLearnedCode } from './helpers/learnedCode';
+import { consumeLearnIrRequest, publishLearnedCode, publishLearnIrStatus, type LearnIrStatus } from './helpers/learnedCode';
 import { PLATFORM_NAME, PLUGIN_NAME } from './settings';
 import { DeviceManager } from './deviceManager';
 import { createAccessoryInstance, BaseAccessory, LearnCodeAccessory } from './accessories';
@@ -104,6 +104,11 @@ export class BroadlinkRMPlatform implements DynamicPlatformPlugin {
   /** Make the latest IR capture available to the Homebridge config UI. */
   public publishLearnedCode(code: string): void {
     publishLearnedCode(this.api.user.storagePath(), this.learnedCodeScope(), code);
+  }
+
+  /** Report when the RM has entered IR learn mode to the Homebridge config UI. */
+  public publishLearnIrStatus(status: LearnIrStatus): void {
+    publishLearnIrStatus(this.api.user.storagePath(), this.learnedCodeScope(), status);
   }
 
   private learnedCodeScope(): string {
@@ -258,10 +263,16 @@ export class BroadlinkRMPlatform implements DynamicPlatformPlugin {
       });
       const instance = accessory && this.instances.get(accessory.UUID);
       if (!(instance instanceof LearnCodeAccessory)) {
+        this.publishLearnIrStatus('failed');
         this.log.warn(`[${PLATFORM_NAME}] UI requested IR learning for an accessory that is not active: "${request.name}".`);
         return;
       }
+      if (request.action === 'stop') {
+        instance.stopLearningFromUi();
+        return;
+      }
       if (!instance.startLearningFromUi()) {
+        this.publishLearnIrStatus('failed');
         this.log.warn(`[${PLATFORM_NAME}] IR learning is already active for "${request.name}".`);
       }
     } catch (error) {

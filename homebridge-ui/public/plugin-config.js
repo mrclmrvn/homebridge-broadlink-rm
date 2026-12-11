@@ -12,14 +12,26 @@
   const status = document.getElementById('config-status');
   const commandData = document.getElementById('command-data');
   const commandEditorHost = document.getElementById('command-editor');
-  const commandDataPlaceholder = document.getElementById('command-data-placeholder');
   const commandWrapLines = document.getElementById('command-wrap-lines');
+  const batchCapturePanel = document.getElementById('batch-capture-panel');
+  const singleAccessoryData = document.getElementById('single-accessory-data');
   const learnedCodePanel = document.getElementById('learned-code-panel');
+  const latestLearnedCode = document.getElementById('latest-learned-ir-code');
+  const latestLearnedCodeStatus = document.getElementById('latest-learned-ir-status');
+  const batchCaptureHint = document.getElementById('batch-capture-hint');
+  const clearLatestLearnedCodeButton = document.getElementById('clear-latest-learned-ir-code');
+  const copyLatestLearnedCodeButton = document.getElementById('copy-latest-learned-ir-code');
+  const learnLatestIrCode = document.getElementById('learn-latest-ir-code');
   const learnedCode = document.getElementById('learned-code');
+  const learnedCodeEditorHost = document.getElementById('learned-code-editor');
   const learnedCodeStatus = document.getElementById('learned-code-status');
+  const learnCodeCount = document.getElementById('learn-code-count');
+  const learnCaptureUntilFinished = document.getElementById('learn-capture-until-finished');
+  const learnBatchStatus = document.getElementById('learn-batch-status');
   const clearLearnedCodeButton = document.getElementById('clear-learned-code');
   const copyLearnedCode = document.getElementById('copy-learned-code');
   const learnIrCode = document.getElementById('learn-ir-code');
+  const stopLearnCapture = document.getElementById('stop-learn-capture');
   const instructions = 'Use JSON Config for platform settings or editing options outside the accessory schema.';
   const addAccessoryTab = document.getElementById('add-accessory');
   const controls = new Map([
@@ -80,7 +92,10 @@
   let properties;
   let revision = 0;
   let commandEditor;
+  let commandPlaceholderActive = false;
   let loadingEditor = false;
+  let learnedCodeEditor;
+  let loadingLearnedCodeEditor = false;
   let switchingAccessory = false;
   let pending = Promise.resolve();
   let pendingConfirmationAction;
@@ -89,17 +104,76 @@
   let learnedCodeAfter = Date.now();
   let learnPending = false;
   let learnPendingTimer;
+  let learnAdvanceTimer;
+  let learnBatchActive = false;
+  let learnBatchUntilFinished = false;
+  let learnCaptureReady = false;
+  let learnBatchTotal = 1;
+  let learnBatchCodes = [];
+  let learnedCodeLines = [];
+  let learnBatchLearner;
+  let learnBatchScope;
+  let learnCaptureAfter = 0;
+  let learnRequestAt = Number.POSITIVE_INFINITY;
+  let singleLearnPending = false;
+  let singleLearnReady = false;
+  let singleLearnPendingTimer;
+  let singleLearnCaptureAfter = Date.now();
+  let singleLearnRequestAt = Number.POSITIVE_INFINITY;
+  let singleScope;
+  let singleLearner;
+  let latestLearnedCodeAfter = Date.now();
+
+  function setLearnBatchStatus(state, label) {
+    learnBatchStatus.dataset.state = state;
+    learnBatchStatus.textContent = label;
+    learnBatchStatus.hidden = false;
+  }
+
+  function learnBatchSlot(index) {
+    return learnBatchUntilFinished ? `code ${index}` : `code ${index} of ${learnBatchTotal}`;
+  }
+
+  function updateLearnBatchControls() {
+    learnCodeCount.disabled = learnBatchActive || learnCaptureUntilFinished.checked;
+    learnCaptureUntilFinished.disabled = learnBatchActive;
+    learnIrCode.disabled = !findSelectedBatchLearner() || learnBatchActive || !isValidLearnBatchCount();
+    learnIrCode.classList.toggle('learn-capture-active', learnBatchActive);
+    learnIrCode.textContent = learnBatchActive ? 'Capturing…' : 'Start capture';
+    stopLearnCapture.hidden = !learnBatchActive;
+  }
 
   function clearLearnedCode() {
+    const activeLearner = learnBatchActive ? learnBatchLearner : undefined;
+    const activeScope = learnBatchActive ? learnBatchScope : undefined;
     learnedCodeAfter = Date.now();
     learnedCodeRequest++;
+    learnBatchActive = false;
+    learnCaptureReady = false;
+    learnBatchCodes = [];
+    learnedCodeLines = [];
+    learnBatchLearner = undefined;
+    learnBatchScope = undefined;
     learnPending = false;
     clearTimeout(learnPendingTimer);
+    clearTimeout(learnAdvanceTimer);
+    learnAdvanceTimer = undefined;
     learnedCode.value = '';
-    clearLearnedCodeButton.disabled = true;
+    syncLearnedCodeEditor();
+    void showLearnedCodeOutput();
+    learnBatchStatus.hidden = true;
+    clearLearnedCodeButton.hidden = false;
+    copyLearnedCode.hidden = false;
     copyLearnedCode.disabled = true;
-    learnIrCode.disabled = !findEnabledIrLearner();
-    learnedCodeStatus.textContent = 'Click Learn, then press a button on your IR remote.';
+    clearLearnedCodeButton.disabled = true;
+    updateLearnIrCodeButton();
+    learnIrCode.textContent = 'Start capture';
+    learnedCodeStatus.textContent = 'Choose a count or use continuous capture, then start.';
+    if (activeLearner && activeScope) {
+      void homebridge.request('/stop-learn-ir', {
+        scope: activeScope, name: activeLearner.name, host: activeLearner.host || ''
+      }).catch(() => {});
+    }
   }
 
   const platformSettings = [
@@ -185,36 +259,264 @@
       && accessory?.scanFrequency !== true);
   }
 
-  function hasEnabledIrLearner() {
-    return Boolean(findEnabledIrLearner());
+  function findSelectedBatchLearner() {
+    const selected = accessories[selectedAccessory];
+    const type = String(selected?.type || '').toLowerCase();
+    return selected?.disabled !== true && ['learn-ir', 'learn-code'].includes(type)
+      && selected?.scanFrequency !== true ? selected : undefined;
+  }
+
+  function isValidLearnBatchCount() {
+    if (learnCaptureUntilFinished.checked) return true;
+    const count = Number(learnCodeCount.value);
+    return Number.isInteger(count) && count >= 2 && count <= 20;
+  }
+
+  function updateLearnIrCodeButton() {
+    updateLearnBatchControls();
+  }
+
+  function completeLearnBatch(stoppedEarly = false) {
+    learnBatchActive = false;
+    learnPending = false;
+    learnCaptureReady = false;
+    learnedCodeRequest++;
+    latestLearnedCodeAfter = Date.now();
+    clearTimeout(learnPendingTimer);
+    clearTimeout(learnAdvanceTimer);
+    learnAdvanceTimer = undefined;
+    updateLearnIrCodeButton();
+    void showLearnedCodeOutput();
+    clearLearnedCodeButton.hidden = false;
+    copyLearnedCode.hidden = false;
+    clearLearnedCodeButton.disabled = learnedCodeLines.length === 0;
+    copyLearnedCode.disabled = learnedCodeLines.length === 0;
+    setLearnBatchStatus(stoppedEarly ? 'stopped' : 'complete', stoppedEarly ? 'Batch stopped' : 'Batch complete');
+    if (stoppedEarly && learnBatchCodes.length === 0) {
+      learnedCodeStatus.textContent = 'Stopped before any codes were captured.';
+    } else if (stoppedEarly && learnBatchUntilFinished) {
+      learnedCodeStatus.textContent = `Stopped after ${learnBatchCodes.length} codes. Each line contains one code.`;
+    } else if (stoppedEarly) {
+      learnedCodeStatus.textContent = `Stopped after ${learnBatchCodes.length} of ${learnBatchTotal} codes. Each line contains one code.`;
+    } else if (learnBatchUntilFinished) {
+      learnedCodeStatus.textContent = `Captured ${learnBatchCodes.length} codes. Each line contains one code.`;
+    } else {
+      learnedCodeStatus.textContent = `Captured all ${learnBatchTotal} codes. Each line contains one code.`;
+    }
+  }
+
+  function clearSingleLearnedCode() {
+    const activeLearner = singleLearnPending ? singleLearner : undefined;
+    const activeScope = singleLearnPending ? singleScope : undefined;
+    latestLearnedCodeAfter = Date.now();
+    singleLearnCaptureAfter = latestLearnedCodeAfter;
+    singleLearnPending = false;
+    singleLearnReady = false;
+    clearTimeout(singleLearnPendingTimer);
+    latestLearnedCode.value = '';
+    clearLatestLearnedCodeButton.disabled = true;
+    copyLatestLearnedCodeButton.disabled = true;
+    learnLatestIrCode.disabled = !findEnabledIrLearner();
+    latestLearnedCodeStatus.textContent = 'Click Learn, then press a button on your IR remote.';
+    if (activeLearner && activeScope) {
+      void homebridge.request('/stop-learn-ir', {
+        scope: activeScope, name: activeLearner.name, host: activeLearner.host || ''
+      }).catch(() => {});
+    }
   }
 
   async function refreshLearnedCode() {
-    if (!hasEnabledIrLearner()) {
-      learnedCodePanel.hidden = true;
-      return;
-    }
-    learnedCodePanel.hidden = false;
+    const batchLearner = findSelectedBatchLearner();
+    const singleLearner = findEnabledIrLearner();
+    batchCapturePanel.hidden = !batchLearner;
+    singleAccessoryData.hidden = Boolean(batchLearner);
+    learnedCodePanel.hidden = Boolean(batchLearner) || !singleLearner;
+    learnLatestIrCode.disabled = !singleLearner || singleLearnPending || learnBatchActive;
+    if (!batchLearner && !singleLearner && !learnBatchActive && !singleLearnPending) return;
     try {
       const request = ++learnedCodeRequest;
-      const response = await homebridge.request('/latest-learned-ir-code', { scope: selectedScope() });
+      const response = await homebridge.request('/latest-learned-ir-code', {
+        scope: learnBatchActive ? learnBatchScope : singleLearnPending ? singleScope : selectedScope()
+      });
       if (request !== learnedCodeRequest) return;
-      if (typeof response?.code === 'string' && response.code && response.capturedAt > learnedCodeAfter) {
+
+      if (learnBatchActive && learnPending && response.statusAt >= learnRequestAt) {
+        if (response.status === 'ready' && !learnCaptureReady) {
+          learnCaptureReady = true;
+          armLearnBatchTimeout();
+          setLearnBatchStatus('ready', `Press remote · ${learnBatchSlot(learnBatchCodes.length + 1)}`);
+          learnedCodeStatus.textContent = `Ready for ${learnBatchSlot(learnBatchCodes.length + 1)}. Press the remote button now.`;
+        } else if (response.status === 'failed') {
+          clearTimeout(learnPendingTimer);
+          learnBatchActive = false;
+          learnPending = false;
+          updateLearnIrCodeButton();
+          learnIrCode.textContent = 'Start capture';
+          clearLearnedCodeButton.disabled = learnedCodeLines.length === 0;
+          learnCaptureReady = false;
+          clearLearnedCodeButton.hidden = false;
+          copyLearnedCode.disabled = learnedCodeLines.length === 0;
+          copyLearnedCode.hidden = false;
+          setLearnBatchStatus('stopped', 'Batch stopped');
+          learnedCodeStatus.textContent = learnBatchCodes.length
+            ? `Capture stopped after ${learnBatchCodes.length}${learnBatchUntilFinished ? '' : ` of ${learnBatchTotal}`} codes. Captured codes are kept; start again to retry.`
+            : 'The RM could not start IR learning. Check Homebridge logs and try again.';
+        }
+      }
+
+      if (!batchLearner && singleLearnPending && response.statusAt >= singleLearnRequestAt) {
+        if (response.status === 'ready' && !singleLearnReady) {
+          singleLearnReady = true;
+          armSingleLearnTimeout();
+          latestLearnedCodeStatus.textContent = 'Learning IR. Press a button on the remote now.';
+        } else if (response.status === 'failed') {
+          singleLearnPending = false;
+          singleLearnReady = false;
+          clearTimeout(singleLearnPendingTimer);
+          learnLatestIrCode.disabled = !findEnabledIrLearner();
+          latestLearnedCodeStatus.textContent = 'Could not start IR capture. Check that the Learn Code accessory is available.';
+        }
+      }
+
+      if (typeof response?.code !== 'string' || !response.code) return;
+
+      if (learnBatchActive && learnPending && response.capturedAt > learnedCodeAfter
+        && response.capturedAt > learnCaptureAfter) {
+        learnBatchCodes.push(response.code);
+        learnedCodeLines.push(response.code);
         learnPending = false;
+        learnCaptureReady = false;
         clearTimeout(learnPendingTimer);
-        learnIrCode.disabled = false;
-        learnedCode.value = response.code;
-        clearLearnedCodeButton.disabled = false;
+        learnedCode.value = learnedCodeLines.join('\n');
+        syncLearnedCodeEditor();
         copyLearnedCode.disabled = false;
-        learnedCodeStatus.textContent = 'Captured code is ready to copy into command data.';
-      } else {
-        learnedCode.value = '';
-        clearLearnedCodeButton.disabled = true;
-        copyLearnedCode.disabled = true;
-        if (!learnPending) learnedCodeStatus.textContent = 'Click Learn, then press a button on your IR remote.';
+        updateLearnIrCodeButton();
+        setLearnBatchStatus('captured', `Captured ${learnBatchCodes.length} · preparing next`);
+
+        if (!learnBatchUntilFinished && learnBatchCodes.length >= learnBatchTotal) {
+          completeLearnBatch();
+        } else {
+          learnedCodeStatus.textContent = learnBatchUntilFinished
+            ? `Captured ${learnBatchCodes.length} codes. Preparing the next capture; press STOP when you are done.`
+            : `Captured ${learnBatchCodes.length} of ${learnBatchTotal}. Preparing the next capture…`;
+          learnAdvanceTimer = setTimeout(() => {
+            learnAdvanceTimer = undefined;
+            void queueNextLearnCapture();
+          }, 650);
+        }
+      } else if (!batchLearner && singleLearnPending) {
+        if (singleLearnPending && response.capturedAt > singleLearnCaptureAfter) {
+          singleLearnPending = false;
+          singleLearnReady = false;
+          clearTimeout(singleLearnPendingTimer);
+          latestLearnedCode.value = response.code;
+          clearLatestLearnedCodeButton.disabled = false;
+          copyLatestLearnedCodeButton.disabled = false;
+          learnLatestIrCode.disabled = !findEnabledIrLearner();
+          latestLearnedCodeStatus.textContent = 'Captured code is ready to copy into command data.';
+        }
+      } else if (!batchLearner && !singleLearnPending && response.capturedAt > latestLearnedCodeAfter) {
+        latestLearnedCode.value = response.code;
+        clearLatestLearnedCodeButton.disabled = false;
+        copyLatestLearnedCodeButton.disabled = false;
       }
     } catch {
-      learnedCodeStatus.textContent = 'Could not read the latest capture. Reopen Settings and try again.';
+      const message = 'Could not read the latest capture. Reopen Settings and try again.';
+      if (singleLearner || singleLearnPending) latestLearnedCodeStatus.textContent = message;
+      else learnedCodeStatus.textContent = message;
+    }
+  }
+
+  function expireLearnBatch() {
+    if (!learnBatchActive) return;
+    const learner = learnBatchLearner;
+    const scope = learnBatchScope;
+    learnBatchActive = false;
+    learnPending = false;
+    learnCaptureReady = false;
+    updateLearnIrCodeButton();
+    learnIrCode.textContent = 'Start capture';
+    clearLearnedCodeButton.hidden = false;
+    clearLearnedCodeButton.disabled = learnedCodeLines.length === 0;
+    copyLearnedCode.hidden = false;
+    copyLearnedCode.disabled = learnedCodeLines.length === 0;
+    setLearnBatchStatus('stopped', 'Batch stopped');
+    learnedCodeStatus.textContent = learnBatchCodes.length
+      ? `No code received for 30 seconds. Stopped after ${learnBatchCodes.length}${learnBatchUntilFinished ? '' : ` of ${learnBatchTotal}`}; captured codes are kept until the next batch starts.`
+      : 'No IR code received for 30 seconds. The batch was stopped; start again to retry.';
+    if (learner && scope) {
+      void homebridge.request('/stop-learn-ir', {
+        scope, name: learner.name, host: learner.host || ''
+      }).catch(() => {});
+    }
+  }
+
+  async function stopLearnBatch() {
+    if (!learnBatchActive) return;
+    const learner = learnBatchLearner;
+    const scope = learnBatchScope;
+    completeLearnBatch(true);
+    if (learner && scope) {
+      try {
+        await homebridge.request('/stop-learn-ir', {
+          scope, name: learner.name, host: learner.host || ''
+        });
+      } catch { /* The stopped capture list stays available if runtime cancellation fails. */ }
+    }
+  }
+
+  function armLearnBatchTimeout() {
+    clearTimeout(learnPendingTimer);
+    learnPendingTimer = setTimeout(expireLearnBatch, 30_000);
+  }
+
+  function expireSingleLearn() {
+    if (!singleLearnPending) return;
+    singleLearnPending = false;
+    singleLearnReady = false;
+    learnLatestIrCode.disabled = !findEnabledIrLearner();
+    latestLearnedCodeStatus.textContent = 'No IR code received for 30 seconds. The capture was stopped; click Learn to try again.';
+    void homebridge.request('/stop-learn-ir', {
+      scope: singleScope, name: singleLearner.name, host: singleLearner.host || ''
+    }).catch(() => {});
+  }
+
+  function armSingleLearnTimeout() {
+    clearTimeout(singleLearnPendingTimer);
+    singleLearnPendingTimer = setTimeout(expireSingleLearn, 30_000);
+  }
+
+  async function queueNextLearnCapture() {
+    if (!learnBatchActive || !learnBatchLearner) return;
+    clearTimeout(learnPendingTimer);
+    learnCaptureAfter = Date.now();
+    learnRequestAt = Number.POSITIVE_INFINITY;
+    learnPending = true;
+    learnCaptureReady = false;
+    learnedCodeStatus.textContent = `Waiting for the RM to prepare ${learnBatchSlot(learnBatchCodes.length + 1)}…`;
+    setLearnBatchStatus('started', `Preparing · ${learnBatchSlot(learnBatchCodes.length + 1)}`);
+    armLearnBatchTimeout();
+    try {
+      const response = await homebridge.request('/start-learn-ir', {
+        scope: learnBatchScope, name: learnBatchLearner.name, host: learnBatchLearner.host || ''
+      });
+      if (!learnBatchActive) return;
+      learnRequestAt = Number.isFinite(response?.requestedAt) ? response.requestedAt : Date.now();
+      learnedCodeStatus.textContent = `Waiting for the RM to prepare ${learnBatchSlot(learnBatchCodes.length + 1)}…`;
+    } catch {
+      if (!learnBatchActive) return;
+      clearTimeout(learnPendingTimer);
+      learnBatchActive = false;
+      learnPending = false;
+      learnCaptureReady = false;
+      updateLearnIrCodeButton();
+      learnIrCode.textContent = 'Start capture';
+      clearLearnedCodeButton.hidden = false;
+      clearLearnedCodeButton.disabled = learnedCodeLines.length === 0;
+      copyLearnedCode.hidden = false;
+      copyLearnedCode.disabled = learnedCodeLines.length === 0;
+      setLearnBatchStatus('stopped', 'Batch stopped');
+      learnedCodeStatus.textContent = 'Could not start IR capture. Check that the Learn Code accessory is available.';
     }
   }
 
@@ -400,6 +702,18 @@
         updateCommandPlaceholder(accessories[selectedAccessory]);
         commandData.dispatchEvent(new Event('input', { bubbles: true }));
       });
+      commandEditor.onDidFocusEditorWidget?.(() => {
+        if (!commandPlaceholderActive) return;
+        commandPlaceholderActive = false;
+        commandEditorHost.classList.remove('command-editor-placeholder');
+        commandEditor.updateOptions({ readOnly: false });
+        switchingAccessory = true;
+        try {
+          commandEditor.setValue('');
+        } finally {
+          switchingAccessory = false;
+        }
+      });
       commandData.classList.add('d-none');
       updateCommandPlaceholder(accessories[selectedAccessory]);
     } catch {
@@ -411,9 +725,47 @@
     }
   }
 
+  async function ensureLearnedCodeEditor() {
+    if (learnedCodeEditor || loadingLearnedCodeEditor || !globalThis.createBroadlinkCommandEditor) return;
+    loadingLearnedCodeEditor = true;
+    try {
+      const darkMode = await homebridge.userCurrentLightingMode?.() === 'dark';
+      learnedCodeEditor = globalThis.createBroadlinkCommandEditor(
+        learnedCodeEditorHost,
+        learnedCode.value,
+        darkMode,
+        { language: 'plaintext', readOnly: true, wordWrap: 'off', lineNumbers: 'on', ariaLabel: 'Captured IR hex codes' }
+      );
+    } catch {
+      learnedCodeEditor?.dispose();
+      learnedCodeEditor = undefined;
+    } finally {
+      loadingLearnedCodeEditor = false;
+    }
+  }
+
+  function syncLearnedCodeEditor() {
+    if (learnedCodeEditor && learnedCodeEditor.getValue() !== learnedCode.value) {
+      learnedCodeEditor.setValue(learnedCode.value);
+    }
+  }
+
+  async function showLearnedCodeOutput() {
+    await ensureLearnedCodeEditor();
+    if (learnedCodeEditor) {
+      learnedCodeEditorHost.hidden = false;
+      learnedCode.hidden = true;
+      learnedCodeEditor.layout?.();
+    } else {
+      learnedCodeEditorHost.hidden = true;
+      learnedCode.hidden = false;
+    }
+  }
+
   function renderAccessory() {
     const accessory = accessories[selectedAccessory];
-    clearLearnedCode();
+    learnedCodeRequest++;
+    clearSingleLearnedCode();
     dismissConfirmation();
     const isNewAccessory = newAccessories.has(accessory);
     cancelAccessoryButton.hidden = !isNewAccessory;
@@ -443,9 +795,26 @@
 
   function updateFieldVisibility() {
     const accessory = accessories[selectedAccessory];
-    const isLearningTool = ['learn-code', 'learn-ir', 'learn-rf'].includes(String(accessory?.type || '').toLowerCase());
-    sectionTabs[1].hidden = isLearningTool;
-    if (isLearningTool) selectSection(0);
+    const type = String(accessory?.type || '').toLowerCase();
+    const isBatchLearner = Boolean(findSelectedBatchLearner());
+    const isLearningTool = ['learn-code', 'learn-ir', 'learn-rf'].includes(type);
+    sectionTabs[1].textContent = isBatchLearner ? 'Batch Capture' : 'Command Data';
+    sectionTabs[1].hidden = isLearningTool && !isBatchLearner;
+    batchCapturePanel.hidden = !isBatchLearner;
+    singleAccessoryData.hidden = isBatchLearner;
+    learnedCodePanel.hidden = isBatchLearner || !findEnabledIrLearner();
+    learnLatestIrCode.disabled = !findEnabledIrLearner() || singleLearnPending || learnBatchActive;
+    updateLearnIrCodeButton();
+    const batchLearnerName = findEnabledIrLearner()?.name;
+    const hintBeforeName = document.createElement('span');
+    hintBeforeName.textContent = 'For multiple codes, open the ';
+    const hintName = document.createElement('strong');
+    hintName.className = 'fw-semibold';
+    hintName.textContent = batchLearnerName || 'Learn Code';
+    const hintAfterName = document.createElement('span');
+    hintAfterName.textContent = ' accessory and use its Batch Capture tab.';
+    batchCaptureHint.replaceChildren(hintBeforeName, hintName, hintAfterName);
+    if (isLearningTool && !isBatchLearner) selectSection(0);
     for (const { field, visible } of settings.values()) {
       field.hidden = Boolean(visible && !visible({ accessories }, [selectedAccessory]));
     }
@@ -514,8 +883,19 @@
   function updateCommandPlaceholder(accessory) {
     const example = JSON.stringify(exampleCommandData(accessory), null, 2);
     commandData.placeholder = example;
-    commandDataPlaceholder.textContent = example;
-    commandDataPlaceholder.hidden = !commandEditor || commandData.value.trim() !== '';
+    if (!commandEditor) return;
+    commandPlaceholderActive = commandData.value.trim() === '';
+    const displayedValue = commandPlaceholderActive ? example : commandData.value;
+    commandEditorHost.classList.toggle('command-editor-placeholder', commandPlaceholderActive);
+    commandEditor.updateOptions({ readOnly: commandPlaceholderActive });
+    if (commandEditor.getValue() !== displayedValue) {
+      switchingAccessory = true;
+      try {
+        commandEditor.setValue(displayedValue);
+      } finally {
+        switchingAccessory = false;
+      }
+    }
   }
 
   function commandDataValue(accessory) {
@@ -613,23 +993,30 @@
   }
 
   homebridge.disableSaveButton();
+  learnCodeCount.addEventListener('input', () => {
+    if (isValidLearnBatchCount()) learnCodeCount.removeAttribute('aria-invalid');
+    else learnCodeCount.setAttribute('aria-invalid', 'true');
+    updateLearnIrCodeButton();
+  });
+  learnCaptureUntilFinished.addEventListener('change', () => {
+    if (isValidLearnBatchCount()) learnCodeCount.removeAttribute('aria-invalid');
+    else learnCodeCount.setAttribute('aria-invalid', 'true');
+    updateLearnIrCodeButton();
+  });
   commandWrapLines.addEventListener('change', () => {
     commandEditor?.updateOptions({ wordWrap: commandWrapLines.checked ? 'on' : 'off' });
   });
   clearLearnedCodeButton.addEventListener('click', () => {
-    learnedCodeAfter = Date.now();
-    learnedCodeRequest++;
-    learnedCode.value = '';
-    clearLearnedCodeButton.disabled = true;
-    copyLearnedCode.disabled = true;
-    if (!learnPending) learnedCodeStatus.textContent = 'Code cleared. Click Learn to capture another code.';
+    if (learnBatchActive) return;
+    clearLearnedCode();
+    learnedCodeStatus.textContent = 'Codes cleared. Choose a count and start a new capture.';
   });
   copyLearnedCode.addEventListener('click', async () => {
     if (!learnedCode.value) return;
     try {
       if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(learnedCode.value);
-        learnedCodeStatus.textContent = 'Copied. Paste the code into command data.';
+        learnedCodeStatus.textContent = 'Copied. Paste the codes into command data.';
         return;
       }
     } catch { /* Fall back when Homebridge UI blocks clipboard permissions. */ }
@@ -645,35 +1032,106 @@
     try { copied = document.execCommand('copy'); } catch { /* Clipboard API unavailable. */ }
     temporary.remove();
     if (copied) {
-      learnedCodeStatus.textContent = 'Copied. Paste the code into command data.';
+      learnedCodeStatus.textContent = 'Copied. Paste the codes into command data.';
     } else {
-      learnedCode.focus();
-      learnedCode.select();
+      if (learnedCodeEditor) {
+        const model = learnedCodeEditor.getModel();
+        if (model) learnedCodeEditor.setSelection(model.getFullModelRange());
+        learnedCodeEditor.focus();
+      } else {
+        learnedCode.focus();
+        learnedCode.select();
+      }
       learnedCodeStatus.textContent = 'Code selected. Press Cmd+C or Ctrl+C to copy it.';
     }
   });
   learnIrCode.addEventListener('click', async () => {
-    const learner = findEnabledIrLearner();
-    if (!learner || learnPending) return;
-    clearLearnedCode();
-    learnPending = true;
-    learnIrCode.disabled = true;
-    learnedCodeStatus.textContent = 'Starting IR capture. Press a button on the remote now.';
-    learnPendingTimer = setTimeout(() => {
-      learnPending = false;
-      learnIrCode.disabled = !findEnabledIrLearner();
-      if (!learnedCode.value) learnedCodeStatus.textContent = 'No code captured yet. Click Learn to try again.';
-    }, 22_000);
+    const learner = findSelectedBatchLearner();
+    if (!learner || learnBatchActive) return;
+    const captureUntilFinished = learnCaptureUntilFinished.checked;
+    const count = Number(learnCodeCount.value);
+    if (!captureUntilFinished && (!Number.isInteger(count) || count < 2 || count > 20)) {
+      learnCodeCount.setAttribute('aria-invalid', 'true');
+      updateLearnIrCodeButton();
+      learnedCodeStatus.textContent = 'Enter a whole number from 2 to 20.';
+      learnCodeCount.focus();
+      return;
+    }
+    learnedCodeAfter = Date.now();
+    learnedCodeRequest++;
+    learnBatchCodes = [];
+    learnedCodeLines = [];
+    learnedCode.value = '';
+    syncLearnedCodeEditor();
+    learnBatchActive = true;
+    learnBatchUntilFinished = captureUntilFinished;
+    learnBatchTotal = captureUntilFinished ? null : count;
+    learnBatchLearner = learner;
+    learnBatchScope = selectedScope();
+    updateLearnIrCodeButton();
+    clearLearnedCodeButton.hidden = false;
+    copyLearnedCode.hidden = false;
+    clearLearnedCodeButton.disabled = true;
+    copyLearnedCode.disabled = learnedCodeLines.length === 0;
+    learnIrCode.textContent = 'Capturing…';
+    learnCodeCount.removeAttribute('aria-invalid');
+    await queueNextLearnCapture();
+  });
+  stopLearnCapture.addEventListener('click', () => void stopLearnBatch());
+  clearLatestLearnedCodeButton.addEventListener('click', () => {
+    learnedCodeRequest++;
+    clearSingleLearnedCode();
+  });
+  copyLatestLearnedCodeButton.addEventListener('click', async () => {
+    if (!latestLearnedCode.value) return;
     try {
-      await homebridge.request('/start-learn-ir', {
-        scope: selectedScope(), name: learner.name, host: learner.host || ''
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(latestLearnedCode.value);
+        latestLearnedCodeStatus.textContent = 'Copied. Paste the code into command data.';
+        return;
+      }
+    } catch { /* Fall back when Homebridge UI blocks clipboard permissions. */ }
+
+    const temporary = document.createElement('textarea');
+    temporary.value = latestLearnedCode.value;
+    temporary.setAttribute('readonly', '');
+    temporary.style.position = 'fixed';
+    temporary.style.opacity = '0';
+    document.body.append(temporary);
+    temporary.select();
+    let copied = false;
+    try { copied = document.execCommand('copy'); } catch { /* Clipboard API unavailable. */ }
+    temporary.remove();
+    latestLearnedCodeStatus.textContent = copied
+      ? 'Copied. Paste the code into command data.'
+      : 'Code selected. Press Cmd+C or Ctrl+C to copy it.';
+  });
+  learnLatestIrCode.addEventListener('click', async () => {
+    const learner = findEnabledIrLearner();
+    if (!learner || singleLearnPending) return;
+    clearSingleLearnedCode();
+    singleLearner = learner;
+    singleScope = selectedScope();
+    singleLearnPending = true;
+    singleLearnReady = false;
+    singleLearnCaptureAfter = Date.now();
+    singleLearnRequestAt = Number.POSITIVE_INFINITY;
+    learnLatestIrCode.disabled = true;
+    latestLearnedCodeStatus.textContent = 'Waiting for the RM to prepare IR learning…';
+    armSingleLearnTimeout();
+    try {
+      const response = await homebridge.request('/start-learn-ir', {
+        scope: singleScope, name: learner.name, host: learner.host || ''
       });
-      learnedCodeStatus.textContent = 'Learning IR. Press a button on the remote now.';
+      if (!singleLearnPending) return;
+      singleLearnRequestAt = Number.isFinite(response?.requestedAt) ? response.requestedAt : Date.now();
+      latestLearnedCodeStatus.textContent = 'Waiting for the RM to prepare IR learning…';
     } catch {
-      learnPending = false;
-      clearTimeout(learnPendingTimer);
-      learnIrCode.disabled = false;
-      learnedCodeStatus.textContent = 'Could not start IR capture. Check that the Learn Code accessory is available.';
+      singleLearnPending = false;
+      singleLearnReady = false;
+      clearTimeout(singleLearnPendingTimer);
+      learnLatestIrCode.disabled = !findEnabledIrLearner();
+      latestLearnedCodeStatus.textContent = 'Could not start IR capture. Check that the Learn Code accessory is available.';
     }
   });
   try {
@@ -738,6 +1196,7 @@
     if (!errors.has('data')) syncCommandData();
     if (index === 1) {
       void showCommandEditor();
+      if (findSelectedBatchLearner() && !learnBatchActive) void showLearnedCodeOutput();
     }
     return true;
   });
@@ -750,9 +1209,10 @@
     selectedAccessory = index;
     form.setAttribute('aria-labelledby', tabs[index].id);
     renderAccessory();
-    selectSection(0);
+    selectSection(findSelectedBatchLearner() ? 1 : 0);
     return true;
   });
+  selectSection(0);
   addAccessoryTab.addEventListener('click', () => {
     if (errors.size) {
       status.textContent = 'Fix the current accessory’s invalid field before adding another. ' +
@@ -884,5 +1344,7 @@
   window.addEventListener('pagehide', () => {
     clearInterval(learnedCodeTimer);
     clearTimeout(learnPendingTimer);
+    clearTimeout(singleLearnPendingTimer);
+    clearTimeout(learnAdvanceTimer);
   }, { once: true });
 })();

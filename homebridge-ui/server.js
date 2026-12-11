@@ -1,7 +1,7 @@
 const { createHash } = require('node:crypto');
 const { readFile } = require('node:fs/promises');
 const { join } = require('node:path');
-const { queueLearnIrRequest } = require('../dist/helpers/learnedCode');
+const { queueLearnIrRequest, queueStopLearnIrRequest } = require('../dist/helpers/learnedCode');
 
 import('@homebridge/plugin-ui-utils').then(({ HomebridgePluginUiServer }) => {
   class UiServer extends HomebridgePluginUiServer {
@@ -9,6 +9,7 @@ import('@homebridge/plugin-ui-utils').then(({ HomebridgePluginUiServer }) => {
       super();
       this.onRequest('/latest-learned-ir-code', this.latestLearnedIrCode.bind(this));
       this.onRequest('/start-learn-ir', this.startLearnIr.bind(this));
+      this.onRequest('/stop-learn-ir', this.stopLearnIr.bind(this));
       this.ready();
     }
 
@@ -17,22 +18,42 @@ import('@homebridge/plugin-ui-utils').then(({ HomebridgePluginUiServer }) => {
         || typeof payload.name !== 'string' || typeof payload.host !== 'string') {
         throw new Error('Invalid IR learning request');
       }
-      queueLearnIrRequest(this.homebridgeStoragePath, payload.scope, payload.name, payload.host || undefined);
+      const requestedAt = queueLearnIrRequest(this.homebridgeStoragePath, payload.scope, payload.name, payload.host || undefined);
+      return { queued: true, requestedAt };
+    }
+
+    async stopLearnIr(payload = {}) {
+      if (typeof payload.scope !== 'string' || payload.scope.length > 512
+        || typeof payload.name !== 'string' || typeof payload.host !== 'string') {
+        throw new Error('Invalid IR learning stop request');
+      }
+      queueStopLearnIrRequest(this.homebridgeStoragePath, payload.scope, payload.name, payload.host || undefined);
       return { queued: true };
     }
 
     async latestLearnedIrCode(payload = {}) {
       if (typeof payload.scope !== 'string' || payload.scope.length > 512) return { code: '' };
       const scopeHash = createHash('sha256').update(payload.scope).digest('hex');
+      let latest = { code: '' };
       try {
         const contents = await readFile(join(this.homebridgeStoragePath,
           'broadlink-rm-state', `latest-learned-ir-code-${scopeHash}.json`), 'utf8');
         const value = JSON.parse(contents);
-        return typeof value.code === 'string' ? { code: value.code, capturedAt: value.capturedAt } : { code: '' };
+        if (typeof value.code === 'string') latest = { code: value.code, capturedAt: value.capturedAt };
       } catch (error) {
-        if (error.code === 'ENOENT' || error instanceof SyntaxError) return { code: '' };
-        throw error;
+        if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error;
       }
+      try {
+        const contents = await readFile(join(this.homebridgeStoragePath,
+          'broadlink-rm-state', `learn-ir-status-${scopeHash}.json`), 'utf8');
+        const value = JSON.parse(contents);
+        if (['ready', 'failed'].includes(value.status) && Number.isFinite(value.statusAt)) {
+          latest = { ...latest, status: value.status, statusAt: value.statusAt };
+        }
+      } catch (error) {
+        if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error;
+      }
+      return latest;
     }
   }
 
