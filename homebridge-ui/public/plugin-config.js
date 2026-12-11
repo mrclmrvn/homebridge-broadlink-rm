@@ -794,7 +794,14 @@
     learnLatestIrCode.disabled = !findEnabledIrLearner() || singleLearnPending || learnBatchActive;
     updateLearnIrCodeButton();
     const batchLearnerName = findEnabledIrLearner()?.name;
-    batchCaptureHint.textContent = `For multiple codes, open the ${batchLearnerName || 'Learn Code'} accessory and use its Batch Capture tab.`;
+    const hintBeforeName = document.createElement('span');
+    hintBeforeName.textContent = 'For multiple codes, open the ';
+    const hintName = document.createElement('strong');
+    hintName.className = 'fw-semibold';
+    hintName.textContent = batchLearnerName || 'Learn Code';
+    const hintAfterName = document.createElement('span');
+    hintAfterName.textContent = ' accessory and use its Batch Capture tab.';
+    batchCaptureHint.replaceChildren(hintBeforeName, hintName, hintAfterName);
     if (isLearningTool && !isBatchLearner) selectSection(0);
     for (const { field, visible } of settings.values()) {
       field.hidden = Boolean(visible && !visible({ accessories }, [selectedAccessory]));

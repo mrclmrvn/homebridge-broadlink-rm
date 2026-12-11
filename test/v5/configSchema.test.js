@@ -524,8 +524,11 @@ test('Learn Code shows Batch Capture while RF learning tools keep the data tab h
   const dataTab = elements.get('data-tab');
   const settingsPanel = elements.get('settings-panel');
   const dataPanel = elements.get('data-panel');
-  assert.equal(elements.get('batch-capture-hint').textContent,
-    'For multiple codes, open the Learn Code Main accessory and use its Batch Capture tab.');
+  const batchCaptureHint = elements.get('batch-capture-hint');
+  assert.equal(batchCaptureHint.children[0].textContent, 'For multiple codes, open the ');
+  assert.equal(batchCaptureHint.children[1].textContent, 'Learn Code Main');
+  assert.equal(batchCaptureHint.children[1].className, 'fw-semibold');
+  assert.equal(batchCaptureHint.children[2].textContent, ' accessory and use its Batch Capture tab.');
 
   dataTab.click();
   elements.get('accessory-tab-1').click();
