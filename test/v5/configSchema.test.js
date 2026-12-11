@@ -324,13 +324,35 @@ test('IR learning times out after 30 seconds without a code and queues runtime c
   await new Promise(setImmediate);
   assert.equal(elements.get('learn-batch-status').dataset.state, 'ready');
 
+  await new Promise(resolve => setTimeout(resolve, 5));
+  const capturedAt = Date.now();
+  harness.setLatestLearnedCode({
+    code: '2601', capturedAt, status: 'ready', statusAt: harness.lastLearnRequestAt
+  });
+  await harness.refreshLearnedCode();
+  await new Promise(setImmediate);
+  assert.equal(elements.get('learned-code').value, '2601');
+
+  harness.runTimer(650);
+  await new Promise(setImmediate);
+  harness.setLatestLearnedCode({ code: '', capturedAt: 0, status: 'ready', statusAt: harness.lastLearnRequestAt });
+  await harness.refreshLearnedCode();
+  await new Promise(setImmediate);
+  assert.equal(elements.get('learn-batch-status').dataset.state, 'ready');
+
   harness.runTimer(30_000);
   await new Promise(setImmediate);
   assert.equal(harness.stopLearnRequests, 1);
   assert.equal(start.disabled, false);
   assert.equal(elements.get('learned-code').hidden, false);
+  assert.equal(elements.get('learned-code').value, '2601');
   assert.equal(elements.get('learn-batch-status').textContent, 'Batch stopped');
-  assert.match(elements.get('learned-code-status').textContent, /No IR code received for 30 seconds/);
+  assert.match(elements.get('learned-code-status').textContent, /No code received for 30 seconds/);
+
+  await start.click();
+  assert.equal(elements.get('learned-code').value, '');
+  assert.match(elements.get('learned-code-status').textContent, /Waiting for the RM to prepare code 1 of 2/);
+  await elements.get('stop-learn-capture').click();
 });
 
 test('batch capture can be stopped immediately while keeping captured codes', async () => {

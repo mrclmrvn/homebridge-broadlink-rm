@@ -107,7 +107,6 @@
   let learnAdvanceTimer;
   let learnBatchActive = false;
   let learnBatchUntilFinished = false;
-  let learnBatchCanResume = false;
   let learnCaptureReady = false;
   let learnBatchTotal = 1;
   let learnBatchCodes = [];
@@ -150,7 +149,6 @@
     learnedCodeAfter = Date.now();
     learnedCodeRequest++;
     learnBatchActive = false;
-    learnBatchCanResume = false;
     learnCaptureReady = false;
     learnBatchCodes = [];
     learnedCodeLines = [];
@@ -271,8 +269,7 @@
   function isValidLearnBatchCount() {
     if (learnCaptureUntilFinished.checked) return true;
     const count = Number(learnCodeCount.value);
-    return Number.isInteger(count) && count >= 2 && count <= 20
-      && (!learnBatchCanResume || count > learnBatchCodes.length);
+    return Number.isInteger(count) && count >= 2 && count <= 20;
   }
 
   function updateLearnIrCodeButton() {
@@ -283,7 +280,6 @@
     learnBatchActive = false;
     learnPending = false;
     learnCaptureReady = false;
-    learnBatchCanResume = false;
     learnedCodeRequest++;
     latestLearnedCodeAfter = Date.now();
     clearTimeout(learnPendingTimer);
@@ -354,7 +350,6 @@
           clearTimeout(learnPendingTimer);
           learnBatchActive = false;
           learnPending = false;
-          learnBatchCanResume = learnBatchCodes.length > 0;
           updateLearnIrCodeButton();
           learnIrCode.textContent = 'Start capture';
           clearLearnedCodeButton.disabled = learnedCodeLines.length === 0;
@@ -438,7 +433,6 @@
     const scope = learnBatchScope;
     learnBatchActive = false;
     learnPending = false;
-    learnBatchCanResume = learnBatchCodes.length > 0;
     learnCaptureReady = false;
     updateLearnIrCodeButton();
     learnIrCode.textContent = 'Start capture';
@@ -448,7 +442,7 @@
     copyLearnedCode.disabled = learnedCodeLines.length === 0;
     setLearnBatchStatus('stopped', 'Batch stopped');
     learnedCodeStatus.textContent = learnBatchCodes.length
-      ? `No code received for 30 seconds. Stopped after ${learnBatchCodes.length}${learnBatchUntilFinished ? '' : ` of ${learnBatchTotal}`}; captured codes are kept. Start again to resume.`
+      ? `No code received for 30 seconds. Stopped after ${learnBatchCodes.length}${learnBatchUntilFinished ? '' : ` of ${learnBatchTotal}`}; captured codes are kept until the next batch starts.`
       : 'No IR code received for 30 seconds. The batch was stopped; start again to retry.';
     if (learner && scope) {
       void homebridge.request('/stop-learn-ir', {
@@ -514,7 +508,6 @@
       clearTimeout(learnPendingTimer);
       learnBatchActive = false;
       learnPending = false;
-      learnBatchCanResume = learnBatchCodes.length > 0;
       learnCaptureReady = false;
       updateLearnIrCodeButton();
       learnIrCode.textContent = 'Start capture';
@@ -1034,25 +1027,12 @@
       learnCodeCount.focus();
       return;
     }
-    if (!captureUntilFinished && learnBatchCanResume && count <= learnBatchCodes.length) {
-      learnCodeCount.setAttribute('aria-invalid', 'true');
-      updateLearnIrCodeButton();
-      learnedCodeStatus.textContent = `At least ${learnBatchCodes.length + 1} codes are needed to continue this batch. Clear the codes to start over.`;
-      learnCodeCount.focus();
-      return;
-    }
-    if (learnBatchCanResume && learnBatchCodes.length) {
-      learnedCodeAfter = Date.now();
-      learnedCodeRequest++;
-      learnBatchCanResume = false;
-    } else {
-      learnedCodeAfter = Date.now();
-      learnedCodeRequest++;
-      learnBatchCodes = [];
-      learnedCodeLines = [];
-      learnedCode.value = '';
-      syncLearnedCodeEditor();
-    }
+    learnedCodeAfter = Date.now();
+    learnedCodeRequest++;
+    learnBatchCodes = [];
+    learnedCodeLines = [];
+    learnedCode.value = '';
+    syncLearnedCodeEditor();
     learnBatchActive = true;
     learnBatchUntilFinished = captureUntilFinished;
     learnBatchTotal = captureUntilFinished ? null : count;
