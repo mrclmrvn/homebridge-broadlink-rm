@@ -26,8 +26,19 @@ async function loadConfigEditor(config, commandEditorFactory, initialLatestLearn
   const timers = new Map();
 
   function element() {
+    const classes = new Set();
     return {
-      dataset: {}, validity: {}, options: [], children: [], style: {}, classList: { toggle() {}, add() {}, remove() {} },
+      dataset: {}, validity: {}, options: [], children: [], style: {}, classList: {
+        toggle(name, force) {
+          const enabled = force ?? !classes.has(name);
+          if (enabled) classes.add(name);
+          else classes.delete(name);
+          return enabled;
+        },
+        add(name) { classes.add(name); },
+        remove(name) { classes.delete(name); },
+        contains(name) { return classes.has(name); }
+      },
       add(option) { this.options.push(option); },
       replaceChildren(...children) { this.options.length = 0; this.children = children; },
       addEventListener(event, listener) { this[event] = listener; },
@@ -55,7 +66,7 @@ async function loadConfigEditor(config, commandEditorFactory, initialLatestLearn
     'command-wrap-lines', 'delete-accessory', 'cancel-accessory', 'accessory-confirmation',
     'accessory-confirmation-message', 'confirm-accessory-action', 'dismiss-accessory-action', 'field-disabled',
     'batch-capture-panel', 'single-accessory-data', 'learned-code-panel', 'learned-code-editor', 'learned-code', 'learned-code-status',
-    'learn-code-count', 'learn-capture-progress', 'learn-batch-status', 'clear-learned-code', 'copy-learned-code', 'learn-ir-code', 'cancel-learn-capture',
+    'learn-code-count', 'learn-capture-until-finished', 'learn-batch-status', 'clear-learned-code', 'copy-learned-code', 'learn-ir-code', 'stop-learn-capture',
     'latest-learned-ir-code', 'latest-learned-ir-status', 'clear-latest-learned-ir-code',
     'copy-latest-learned-ir-code', 'learn-latest-ir-code', 'batch-capture-hint'
   ]) elements.set(id, element());
@@ -211,7 +222,7 @@ test('regular accessories retain the single-code Learn control', async () => {
   assert.equal(elements.get('copy-latest-learned-ir-code').disabled, false);
 });
 
-test('multi-code learning advances its ready bar and reveals captured lines when complete', async () => {
+test('batch capture shows readiness and captured codes throughout the sequence', async () => {
   const harness = await loadConfigEditor([{
     platform: 'BroadlinkRM',
     accessories: [
@@ -223,23 +234,24 @@ test('multi-code learning advances its ready bar and reveals captured lines when
   elements.get('accessory-tab-1').click();
   const count = elements.get('learn-code-count');
   const start = elements.get('learn-ir-code');
-  const progress = elements.get('learn-capture-progress');
   const learnedCode = elements.get('learned-code');
   count.value = '3';
 
   await start.click();
   assert.ok(harness.lastLearnRequestAt > 0, elements.get('learned-code-status').textContent);
-  assert.equal(elements.get('learn-batch-status').textContent, 'Batch started · 1 of 3');
-  assert.deepEqual(progress.children.map(cell => cell.dataset.state), ['pending', 'pending', 'pending']);
-  assert.equal(progress.hidden, false);
-  assert.equal(learnedCode.hidden, true);
-  assert.equal(elements.get('cancel-learn-capture').hidden, false);
+  assert.equal(elements.get('learn-batch-status').dataset.state, 'started');
+  assert.match(elements.get('learn-batch-status').textContent, /Preparing · code 1 of 3/);
+  assert.equal(learnedCode.hidden, false);
+  assert.equal(learnedCode.value, '');
+  assert.equal(elements.get('stop-learn-capture').hidden, false);
+  assert.equal(start.textContent, 'Capturing…');
+  assert.equal(start.classList.contains('learn-capture-active'), true);
 
   harness.setLatestLearnedCode({ code: '', capturedAt: 0, status: 'ready', statusAt: harness.lastLearnRequestAt });
   await harness.refreshLearnedCode();
   await new Promise(setImmediate);
-  assert.deepEqual(progress.children.map(cell => cell.dataset.state), ['active', 'pending', 'pending'], elements.get('learned-code-status').textContent);
-  assert.equal(elements.get('learn-batch-status').textContent, 'Ready for 1 of 3');
+  assert.equal(elements.get('learn-batch-status').dataset.state, 'ready');
+  assert.match(elements.get('learn-batch-status').textContent, /Press remote · code 1 of 3/);
 
   for (let index = 0; index < 3; index++) {
     await new Promise(resolve => setTimeout(resolve, 5));
@@ -252,14 +264,11 @@ test('multi-code learning advances its ready bar and reveals captured lines when
     });
     await harness.refreshLearnedCode();
     await new Promise(setImmediate);
+    assert.equal(learnedCode.value, Array.from({ length: index + 1 }, (_, codeIndex) => `260${codeIndex + 1}`).join('\n'));
     assert.equal(elements.get('learn-batch-status').textContent,
-      index === 2 ? 'Batch complete' : `Code ${index + 1} received`);
+      index === 2 ? 'Batch complete' : `Captured ${index + 1} · preparing next`);
 
     if (index < 2) {
-      assert.deepEqual(progress.children.map(cell => cell.dataset.state), [
-        ...Array(index + 1).fill('complete'),
-        ...Array(2 - index).fill('pending')
-      ]);
       harness.runTimer(650);
       await new Promise(setImmediate);
       harness.setLatestLearnedCode({
@@ -270,12 +279,12 @@ test('multi-code learning advances its ready bar and reveals captured lines when
       });
       await harness.refreshLearnedCode();
       await new Promise(setImmediate);
-      assert.equal(progress.children[index + 1].dataset.state, 'active');
+      assert.equal(elements.get('learn-batch-status').dataset.state, 'ready');
     }
   }
 
-  assert.equal(progress.hidden, true);
-  assert.equal(elements.get('cancel-learn-capture').hidden, true);
+  assert.equal(elements.get('stop-learn-capture').hidden, true);
+  assert.equal(start.classList.contains('learn-capture-active'), false);
   assert.equal(learnedCode.hidden, false);
   assert.equal(learnedCode.value, '2601\n2602\n2603');
   assert.equal(elements.get('copy-learned-code').disabled, false);
@@ -307,35 +316,35 @@ test('IR learning times out after 30 seconds without a code and queues runtime c
   const { elements } = harness;
   elements.get('accessory-tab-1').click();
   const start = elements.get('learn-ir-code');
-  const progress = elements.get('learn-capture-progress');
   elements.get('learn-code-count').value = '2';
 
   await start.click();
   harness.setLatestLearnedCode({ code: '', capturedAt: 0, status: 'ready', statusAt: harness.lastLearnRequestAt });
   await harness.refreshLearnedCode();
   await new Promise(setImmediate);
-  assert.equal(progress.children[0].dataset.state, 'active');
+  assert.equal(elements.get('learn-batch-status').dataset.state, 'ready');
 
   harness.runTimer(30_000);
   await new Promise(setImmediate);
   assert.equal(harness.stopLearnRequests, 1);
   assert.equal(start.disabled, false);
-  assert.equal(progress.hidden, false);
+  assert.equal(elements.get('learned-code').hidden, false);
   assert.equal(elements.get('learn-batch-status').textContent, 'Batch stopped');
   assert.match(elements.get('learned-code-status').textContent, /No IR code received for 30 seconds/);
 });
 
-test('batch capture can be cancelled immediately while keeping captured codes', async () => {
+test('batch capture can be stopped immediately while keeping captured codes', async () => {
   const harness = await loadConfigEditor([{
     platform: 'BroadlinkRM',
     accessories: [{ name: 'Learn', type: 'learn-code' }]
   }]);
   const { elements } = harness;
   const start = elements.get('learn-ir-code');
-  const cancel = elements.get('cancel-learn-capture');
+  const stop = elements.get('stop-learn-capture');
   elements.get('learn-code-count').value = '3';
 
   await start.click();
+  assert.equal(elements.get('learned-code').hidden, false);
   harness.setLatestLearnedCode({ code: '', capturedAt: 0, status: 'ready', statusAt: harness.lastLearnRequestAt });
   await harness.refreshLearnedCode();
   await new Promise(setImmediate);
@@ -350,15 +359,16 @@ test('batch capture can be cancelled immediately while keeping captured codes', 
 
   harness.runTimer(650);
   await new Promise(setImmediate);
-  assert.equal(cancel.hidden, false);
-  await cancel.click();
+  assert.equal(stop.hidden, false);
+  await stop.click();
 
   assert.equal(harness.stopLearnRequests, 1);
-  assert.equal(cancel.hidden, true);
+  assert.equal(stop.hidden, true);
   assert.equal(start.disabled, false);
+  assert.equal(elements.get('learned-code').hidden, false);
   assert.equal(elements.get('learned-code').value, '2601');
   assert.equal(elements.get('learn-batch-status').textContent, 'Batch stopped');
-  assert.match(elements.get('learned-code-status').textContent, /cancelled after 1 of 3/);
+  assert.match(elements.get('learned-code-status').textContent, /Stopped after 1 of 3/);
 });
 
 test('captured codes use the themed read-only Monaco editor with numbered unwrapped lines', async () => {
@@ -407,9 +417,9 @@ test('captured codes use the themed read-only Monaco editor with numbered unwrap
 
   await start.click();
   assert.equal(elements.get('learned-code').value, '');
-  assert.equal(elements.get('learned-code-editor').hidden, true);
-  assert.equal(elements.get('cancel-learn-capture').hidden, false);
-  await elements.get('cancel-learn-capture').click();
+  assert.equal(elements.get('learned-code-editor').hidden, false);
+  assert.equal(elements.get('stop-learn-capture').hidden, false);
+  await elements.get('stop-learn-capture').click();
 });
 
 test('batch capture defaults to two codes and rejects a count of one', async () => {
@@ -432,6 +442,48 @@ test('batch capture defaults to two codes and rejects a count of one', async () 
   count.input();
   assert.equal(count['aria-invalid'], undefined);
   assert.equal(start.disabled, false);
+});
+
+test('capture until finished keeps codes visible and STOP ends the batch early', async () => {
+  const harness = await loadConfigEditor([{
+    platform: 'BroadlinkRM',
+    accessories: [{ name: 'Learn', type: 'learn-code' }]
+  }]);
+  const { elements } = harness;
+  const count = elements.get('learn-code-count');
+  const untilFinished = elements.get('learn-capture-until-finished');
+  const start = elements.get('learn-ir-code');
+  const stop = elements.get('stop-learn-capture');
+
+  untilFinished.checked = true;
+  untilFinished.change();
+  assert.equal(count.disabled, true);
+  assert.equal(start.disabled, false);
+  await start.click();
+  assert.equal(elements.get('learned-code').hidden, false);
+  assert.equal(stop.hidden, false);
+
+  harness.setLatestLearnedCode({ code: '', capturedAt: 0, status: 'ready', statusAt: harness.lastLearnRequestAt });
+  await harness.refreshLearnedCode();
+  await new Promise(setImmediate);
+  assert.equal(elements.get('learn-batch-status').dataset.state, 'ready');
+  assert.match(elements.get('learn-batch-status').textContent, /Press remote · code 1/);
+
+  await new Promise(resolve => setTimeout(resolve, 5));
+  const capturedAt = Date.now();
+  harness.setLatestLearnedCode({
+    code: '2601', capturedAt, status: 'ready', statusAt: harness.lastLearnRequestAt
+  });
+  await harness.refreshLearnedCode();
+  await new Promise(setImmediate);
+  assert.equal(elements.get('learned-code').value, '2601');
+  await stop.click();
+  assert.equal(harness.stopLearnRequests, 1);
+  assert.equal(elements.get('learned-code').value, '2601');
+  assert.equal(elements.get('learned-code').hidden, false);
+  assert.equal(elements.get('learn-batch-status').textContent, 'Batch stopped');
+  assert.match(elements.get('learned-code-status').textContent, /Stopped after 1 codes/);
+  assert.equal(stop.hidden, true);
 });
 
 test('Learn Code shows Batch Capture while RF learning tools keep the data tab hidden', async () => {
@@ -679,7 +731,7 @@ test('Plugin Config stages accessory edits without dropping command maps or othe
     };
   }
 
-  for (const id of ['platform-fields', 'accessory-tabs', 'add-accessory', 'settings-tab', 'data-tab', 'settings-panel', 'data-panel', 'accessory-settings', 'accessory-fields', 'config-status', 'command-data', 'command-data-placeholder', 'command-wrap-lines', 'delete-accessory', 'cancel-accessory', 'accessory-confirmation', 'accessory-confirmation-message', 'confirm-accessory-action', 'dismiss-accessory-action', 'field-disabled', 'batch-capture-panel', 'single-accessory-data', 'learned-code-panel', 'learned-code-editor', 'learned-code', 'learned-code-status', 'learn-code-count', 'learn-capture-progress', 'learn-batch-status', 'clear-learned-code', 'copy-learned-code', 'learn-ir-code', 'cancel-learn-capture', 'latest-learned-ir-code', 'latest-learned-ir-status', 'clear-latest-learned-ir-code', 'copy-latest-learned-ir-code', 'learn-latest-ir-code', 'batch-capture-hint']) {
+  for (const id of ['platform-fields', 'accessory-tabs', 'add-accessory', 'settings-tab', 'data-tab', 'settings-panel', 'data-panel', 'accessory-settings', 'accessory-fields', 'config-status', 'command-data', 'command-data-placeholder', 'command-wrap-lines', 'delete-accessory', 'cancel-accessory', 'accessory-confirmation', 'accessory-confirmation-message', 'confirm-accessory-action', 'dismiss-accessory-action', 'field-disabled', 'batch-capture-panel', 'single-accessory-data', 'learned-code-panel', 'learned-code-editor', 'learned-code', 'learned-code-status', 'learn-code-count', 'learn-capture-until-finished', 'learn-batch-status', 'clear-learned-code', 'copy-learned-code', 'learn-ir-code', 'stop-learn-capture', 'latest-learned-ir-code', 'latest-learned-ir-status', 'clear-latest-learned-ir-code', 'copy-latest-learned-ir-code', 'learn-latest-ir-code', 'batch-capture-hint']) {
     elements.set(id, element());
   }
   const data = elements.get('command-data');

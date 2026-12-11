@@ -37,15 +37,6 @@
     border-color: var(--bs-border-color, #dee2e6);
     opacity: 1;
   }
-  .learn-capture-progress {
-    display: grid;
-    flex: 1 1 100%;
-    gap: .4rem;
-    min-height: 46px;
-  }
-  .learn-capture-progress[hidden] {
-    display: none;
-  }
   #learned-code[hidden],
   #learned-code-editor[hidden],
   #clear-learned-code[hidden],
@@ -58,18 +49,29 @@
     height: 10rem;
     overflow: hidden;
   }
-  .learn-capture-step {
-    min-width: 0;
-    border-radius: .25rem;
-    background: #dc3545;
-    transition: background-color .15s ease-in-out;
+  #learn-ir-code.learn-capture-active {
+    position: relative;
+    border-color: #198754;
+    background-color: #198754;
+    color: #fff;
+    opacity: 1;
+    cursor: default;
   }
-  .learn-capture-step[data-state="active"] {
-    background: #198754;
-    box-shadow: inset 0 0 0 3px rgb(255 255 255 / 24%);
+  #learn-ir-code.learn-capture-active::before {
+    display: inline-block;
+    width: .55rem;
+    height: .55rem;
+    margin-right: .55rem;
+    border-radius: 50%;
+    background: currentColor;
+    content: "";
+    animation: learn-capture-pulse 1.2s ease-in-out infinite;
   }
-  .learn-capture-step[data-state="complete"] {
-    background: #146c43;
+  @keyframes learn-capture-pulse {
+    50% { opacity: .3; transform: scale(.75); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #learn-ir-code.learn-capture-active::before { animation: none; }
   }
   .learn-batch-status {
     display: inline-block;
@@ -78,17 +80,11 @@
     font-size: .75em;
     font-weight: 600;
   }
-  .learn-batch-status[data-state="started"] {
-    background: var(--bs-info-bg-subtle, #cff4fc);
-    color: var(--bs-info-text-emphasis, #055160);
-  }
+  .learn-batch-status[data-state="started"],
+  .learn-batch-status[data-state="captured"],
   .learn-batch-status[data-state="ready"] {
     background: #d1e7dd;
     color: #0f5132;
-  }
-  .learn-batch-status[data-state="captured"] {
-    background: #f8d7da;
-    color: #842029;
   }
   .learn-batch-status[data-state="complete"] {
     background: #d1e7dd;
@@ -156,9 +152,15 @@
           <label for="learn-code-count" class="form-label">Number of codes</label>
           <input id="learn-code-count" class="form-control" type="number" min="2" max="20" step="1" value="2" inputmode="numeric">
         </div>
-        <button id="learn-ir-code" class="btn btn-outline-primary" type="button" disabled>Start capture</button>
-        <button id="cancel-learn-capture" class="btn btn-outline-secondary" type="button" hidden>Cancel</button>
-        <span id="learn-batch-status" class="learn-batch-status ms-auto" data-state="started" hidden>Batch started</span>
+        <div class="form-check mb-2">
+          <input id="learn-capture-until-finished" class="form-check-input" type="checkbox">
+          <label for="learn-capture-until-finished" class="form-check-label">Capture until finished</label>
+        </div>
+        <div class="btn-group">
+          <button id="learn-ir-code" class="btn btn-outline-primary" type="button" disabled>Start capture</button>
+          <button id="stop-learn-capture" class="btn btn-outline-danger" type="button" hidden>STOP</button>
+        </div>
+        <span id="learn-batch-status" class="learn-batch-status ms-auto" data-state="started" role="status" hidden>Batch started</span>
       </div>
       <div class="form-label">Captured IR hex codes (one per line)</div>
       <div class="input-group">
@@ -166,10 +168,9 @@
           aria-label="Captured IR hex codes" hidden></div>
         <textarea id="learned-code" class="form-control font-monospace" rows="5" readonly wrap="off" hidden
           placeholder="Captured codes will appear here, one per line…" aria-describedby="learned-code-status"></textarea>
-        <div id="learn-capture-progress" class="learn-capture-progress" hidden aria-hidden="true"></div>
       </div>
       <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2">
-        <div id="learned-code-status" class="form-text flex-grow-1" role="status">Choose how many codes to capture, then start.</div>
+        <div id="learned-code-status" class="form-text flex-grow-1" role="status">Choose a count or capture until finished, then start.</div>
         <div class="btn-group flex-shrink-0">
           <button id="clear-learned-code" class="btn btn-outline-secondary" type="button" aria-label="Clear learned codes" title="Clear learned codes" disabled>
             <svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
