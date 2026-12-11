@@ -168,7 +168,7 @@
     clearLearnedCodeButton.disabled = true;
     updateLearnIrCodeButton();
     learnIrCode.textContent = 'Start capture';
-    learnedCodeStatus.textContent = 'Choose a count or capture until finished, then start.';
+    learnedCodeStatus.textContent = 'Choose a count or use continuous capture, then start.';
     if (activeLearner && activeScope) {
       void homebridge.request('/stop-learn-ir', {
         scope: activeScope, name: activeLearner.name, host: activeLearner.host || ''
@@ -397,7 +397,7 @@
           completeLearnBatch();
         } else {
           learnedCodeStatus.textContent = learnBatchUntilFinished
-            ? `Captured ${learnBatchCodes.length} codes. Preparing the next capture; finish when you are done.`
+            ? `Captured ${learnBatchCodes.length} codes. Preparing the next capture; press STOP when you are done.`
             : `Captured ${learnBatchCodes.length} of ${learnBatchTotal}. Preparing the next capture…`;
           learnAdvanceTimer = setTimeout(() => {
             learnAdvanceTimer = undefined;

@@ -465,7 +465,7 @@ test('batch capture defaults to two codes and rejects a count of one', async () 
   assert.equal(start.disabled, false);
 });
 
-test('capture until finished keeps codes visible and STOP ends the batch early', async () => {
+test('continuous capture keeps codes visible and STOP ends the batch early', async () => {
   const harness = await loadConfigEditor([{
     platform: 'BroadlinkRM',
     accessories: [{ name: 'Learn', type: 'learn-code' }]
