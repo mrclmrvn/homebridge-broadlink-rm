@@ -667,8 +667,6 @@ test('command editor shows type-specific JSON examples and links to the sample c
 
   assert.equal(commandData.value, '');
   assert.match(commandData.placeholder, /"fanSpeedCodes"/);
-  assert.match(commandEditor.value, /"fanSpeedCodes"/);
-  assert.equal(commandEditor.options.readOnly, true);
   assert.equal(fanNote.hidden, false);
   assert.match(fanNote.textContent, /define fanSpeedCodes in the Command Data JSON editor/);
   assert.match(fanNote.textContent, /codes for each mode, temperature, and fan speed/);
@@ -682,7 +680,6 @@ test('command editor shows type-specific JSON examples and links to the sample c
 
   elements.get('accessory-tab-2').click();
   assert.match(commandData.placeholder, /"on": "YOUR_ON_HEX"/);
-  assert.match(commandEditor.value, /"on": "YOUR_ON_HEX"/);
   assert.doesNotMatch(commandData.placeholder, /"fanSpeedCodes"/);
   assert.equal(fanNote.hidden, true);
 
@@ -692,6 +689,13 @@ test('command editor shows type-specific JSON examples and links to the sample c
   elements.get('data-tab').click();
   await new Promise(setImmediate);
   assert.equal(commandEditor.options.readOnly, true);
+  assert.match(commandEditor.value, /"on": "YOUR_ON_HEX"/);
+  elements.get('accessory-tab-0').click();
+  assert.match(commandEditor.value, /"fanSpeedCodes"/);
+  elements.get('accessory-tab-1').click();
+  assert.match(commandEditor.value, /"rotationSpeed50"/);
+  elements.get('accessory-tab-2').click();
+  assert.match(commandEditor.value, /"on": "YOUR_ON_HEX"/);
   commandEditor.onFocus();
   assert.equal(commandEditor.value, '');
   assert.equal(commandEditor.options.readOnly, false);
