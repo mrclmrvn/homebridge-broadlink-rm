@@ -1,6 +1,6 @@
 # v5 installation and configuration
 
-Version 5.0.13 is the current stable release of the rebuild. Back up your configuration and
+Version 5.0.14 is the current stable release of the rebuild. Back up your configuration and
 review [migration limits](migration.md) before replacing a working v4 setup.
 One RM4/AC has recorded live checks; broader hardware coverage remains
 outstanding. The development repository is private, while the npm package is public.
@@ -11,7 +11,7 @@ Install `@mrclmrvn/homebridge-broadlink-rm` through your Homebridge plugin manag
 or use the npm environment that runs your Homebridge service:
 
 ```bash
-npm install -g @mrclmrvn/homebridge-broadlink-rm@5.0.13
+npm install -g @mrclmrvn/homebridge-broadlink-rm@5.0.14
 ```
 
 Use `-g` only for a global installation. For the native Ubuntu service layout
@@ -19,7 +19,7 @@ with Node under `/opt/homebridge/bin` and local plugins in `/var/lib/homebridge`
 the equivalent command is:
 
 ```bash
-sudo /opt/homebridge/bin/npm --prefix /var/lib/homebridge install @mrclmrvn/homebridge-broadlink-rm@5.0.13
+sudo /opt/homebridge/bin/npm --prefix /var/lib/homebridge install @mrclmrvn/homebridge-broadlink-rm@5.0.14
 ```
 
 When replacing v4, back up full Homebridge storage, stop the service, uninstall
@@ -43,13 +43,13 @@ npm pack
 
 `npm test` compiles TypeScript and runs `test/v5/*.test.js`. The prepack script
 also builds automatically before `npm pack`. The current version
-produces `mrclmrvn-homebridge-broadlink-rm-5.0.13.tgz`.
+produces `mrclmrvn-homebridge-broadlink-rm-5.0.14.tgz`.
 
 Transfer that tarball to the Homebridge host if you built elsewhere. Install it
 in the environment used by Homebridge, then restart Homebridge:
 
 ```bash
-npm install -g ./mrclmrvn-homebridge-broadlink-rm-5.0.13.tgz
+npm install -g ./mrclmrvn-homebridge-broadlink-rm-5.0.14.tgz
 ```
 
 Container, managed UI, and global npm installations may use different package
@@ -218,7 +218,7 @@ until finished when you do not know the number in advance. The status pill turns
 when the RM is ready for the next button and red while preparing a capture.
 Captured codes stay visible in order, one per line. Use STOP to end early while
 keeping the codes. Each press has a 30-second window; if no code is received,
-the active session stops and can be resumed. Regular
+the batch stops and must be started again. Regular
 accessories keep the single-code Learn controls under Command Data.
 `learn-rf` performs a Pro model's RF learning workflow with stage
 prompts and a 60-second default deadline. The legacy separate scan-frequency
