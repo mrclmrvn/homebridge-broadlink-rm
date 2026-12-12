@@ -67,5 +67,8 @@
   "publishConfig": {
     "access": "public",
     "registry": "https://registry.npmjs.org/"
+  },
+  "overrides": {
+    "dompurify": "3.5.0"
   }
 }
