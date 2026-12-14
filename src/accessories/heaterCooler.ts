@@ -80,6 +80,12 @@ export class HeaterCoolerAccessory extends TimedAccessory {
       }));
     this.service.getCharacteristic(C.CurrentTemperature).setProps({ minValue: -270, maxValue: 100, minStep: 0.1 })
       .onGet(() => this.readSensor(this.source, 'temperature'));
+    // Restore the v4 readout: humidity on the HeaterCooler service itself,
+    // rather than only through the legacy secondary HumiditySensor service.
+    if (!this.source.temperatureOnly) {
+      this.service.addOptionalCharacteristic(C.CurrentRelativeHumidity);
+      this.service.getCharacteristic(C.CurrentRelativeHumidity).onGet(() => this.readSensor(this.source, 'humidity'));
+    }
     this.service.getCharacteristic(C.CoolingThresholdTemperature).updateValue(this.settings.cool).setProps({ minValue: this.min, maxValue: this.max, minStep: this.config.tempStepSize ?? 1 })
       .onGet(() => this.settings.cool).onSet(value => this.serialize(() => this.change({ cool: this.temperature(Number(value)) })));
     this.service.getCharacteristic(C.HeatingThresholdTemperature).updateValue(this.settings.heat).setProps({ minValue: this.min, maxValue: this.max, minStep: this.config.tempStepSize ?? 1 })
@@ -232,9 +238,19 @@ export class HeaterCoolerAccessory extends TimedAccessory {
 
   private async poll(): Promise<void> {
     try {
+      // Start the humidity read first: SensorSource caches the in-flight native
+      // read, so both quantities share one device round trip.
+      const humidity = this.source.temperatureOnly
+        ? undefined
+        : this.source.read('humidity').catch(() => undefined);
       const value = await this.source.read('temperature');
       if (!this.disposed) this.service.updateCharacteristic(this.platform.Characteristic.CurrentTemperature, value);
-      if (value !== 0) this.recordHistory({ temp: value });
+      const humidityValue = await humidity;
+      if (!this.disposed && humidityValue !== undefined
+        && this.service.testCharacteristic(this.platform.Characteristic.CurrentRelativeHumidity)) {
+        this.service.updateCharacteristic(this.platform.Characteristic.CurrentRelativeHumidity, humidityValue);
+      }
+      if (value !== 0) this.recordHistory({ temp: value, humidity: humidityValue });
     } catch (error) {
       if (!this.disposed) this.service.updateCharacteristic(this.platform.Characteristic.CurrentTemperature, error as Error);
       throw error;
