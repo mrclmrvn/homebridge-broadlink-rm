@@ -114,6 +114,16 @@ hosts. Set `rediscoveryInterval: 0` to disable the schedule, or
 accessories follow a device found at a changed IP on a later sweep; IP-selected
 accessories do not. See [rediscovery](rediscovery.md) for lifecycle and limits.
 
+In the custom configuration UI, select a previously discovered device under
+**Host (IP or MAC)** and choose whether to use its MAC (recommended) or IP.
+You can still type a host manually. The picker retains last-seen results across
+restarts; they are not proof that a device is online. **Scan for devices**
+requests a fresh scan from the running Broadlink bridge and is unavailable when
+discovery is disabled. A bridge that has not reported recently, an empty cache,
+and scan errors are shown in the UI. Each Broadlink platform block must have a
+distinct name for the picker to separate its results. Static hosts that have
+never answered discovery are not added to the picker.
+
 ## Shared accessory options
 
 Every accessory needs `name` and `type`. Set `disabled: true` to skip it. `host`
@@ -124,7 +134,9 @@ host explicitly so discovery ordering cannot change the selected device.
 The v5 UUID is generated from `name:host`, with `default` for an omitted host.
 Changing name or host changes the identity. An absent, disabled, unsupported,
 or invalid cached accessory can be removed during startup cleanup. Restart after
-configuration changes; continuous hot reload is not implemented.
+configuration changes; continuous hot reload is not implemented. The device
+picker asks for confirmation before changing the host of an existing accessory,
+including one currently using the default host.
 
 Only options handled by the selected accessory should be relied upon. Visual
 schema fields are shared across types and do not imply that every accessory
