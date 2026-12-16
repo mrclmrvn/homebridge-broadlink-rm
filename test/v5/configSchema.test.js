@@ -175,7 +175,9 @@ test('device picker options match the selected address type and preserve the sel
   const field = harness.elements.get('discovered-device-field');
   const format = harness.elements.get('discovered-device-format');
   const details = harness.elements.get('discovered-device-details');
-  assert.equal(field.children[0].textContent, 'Devices');
+  assert.equal(field.children[0].textContent, 'Discovered Broadlink device');
+  assert.equal(select.options[0].text, 'Devices');
+  assert.equal(select.options[0].value, '');
   const buttons = field.children.find(item => item.children?.some(child => child.textContent === 'Use selected device'));
   const apply = buttons.children[0];
   assert.equal(details.textContent, 'Select a discovered device');
@@ -187,6 +189,7 @@ test('device picker options match the selected address type and preserve the sel
   format.value = 'host';
   format.change();
   assert.equal(select.value, '');
+  assert.equal(select.options[0].text, 'Devices');
   assert.equal(apply.disabled, true);
   for (const [index, device] of devices.entries()) {
     assert.equal(select.options[index + 1].text, device.host);
@@ -228,6 +231,7 @@ test('device picker stays hidden for an empty cache or ambiguous platform scopes
   });
   await new Promise(setImmediate);
   assert.equal(harness.elements.get('discovered-device-field').hidden, true);
+  assert.equal(harness.elements.get('discovered-device').children[0].text, 'Devices');
   const ambiguous = await loadConfigEditor([block, { ...block, accessories: [] }], undefined, undefined, async () => { requests++; });
   await new Promise(setImmediate);
   assert.equal(ambiguous.elements.get('discovered-device-field').hidden, true);

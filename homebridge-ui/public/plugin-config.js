@@ -33,6 +33,7 @@
   const learnIrCode = document.getElementById('learn-ir-code');
   const stopLearnCapture = document.getElementById('stop-learn-capture');
   const instructions = 'Use JSON Config for platform settings or editing options outside the accessory schema.';
+  const devicePlaceholder = 'Devices';
   const selectDevicePrompt = 'Select a discovered device';
   const addAccessoryTab = document.getElementById('add-accessory');
   const controls = new Map([
@@ -266,7 +267,7 @@
     const { select, format, devices } = devicePicker;
     const selectedMac = select.value;
     select.replaceChildren();
-    select.add(new Option(selectDevicePrompt, ''));
+    select.add(new Option(devicePlaceholder, ''));
     for (const device of devices) {
       const address = format.value === 'host' ? device.host : device.mac;
       select.add(new Option(address, device.mac));
@@ -283,7 +284,7 @@
     field.hidden = true;
     errorMessage.textContent = '';
     devicePicker.devices = [];
-    select.replaceChildren(new Option(selectDevicePrompt, ''));
+    select.replaceChildren(new Option(devicePlaceholder, ''));
     select.value = '';
     details.textContent = selectDevicePrompt;
     apply.disabled = true;
@@ -324,7 +325,7 @@
     const pickerLabel = document.createElement('label');
     pickerLabel.className = 'form-label';
     pickerLabel.htmlFor = 'discovered-device';
-    pickerLabel.textContent = 'Devices';
+    pickerLabel.textContent = 'Discovered Broadlink device';
     const select = document.createElement('select');
     select.id = pickerLabel.htmlFor;
     select.className = 'form-select';
