@@ -137,7 +137,10 @@
     <button id="cancel-accessory" class="btn btn-outline-secondary" type="button" hidden>Cancel</button>
   </div>
   <div id="accessory-confirmation" class="alert alert-warning align-items-center gap-3" role="alertdialog" aria-modal="true" hidden>
-    <span id="accessory-confirmation-message" class="flex-grow-1"></span>
+    <div class="flex-grow-1">
+      <span id="accessory-confirmation-message"></span>
+      <small class="d-block mt-1">Confirming only updates the pending configuration. Click Save at the bottom of this modal to apply it.</small>
+    </div>
     <button id="confirm-accessory-action" class="btn btn-danger" type="button">Confirm</button>
     <button id="dismiss-accessory-action" class="btn btn-outline-secondary" type="button">Keep</button>
   </div>

@@ -928,6 +928,7 @@ test('confirmation panel stays hidden until an accessory action requests it', ()
   assert.match(panel, /\shidden(?:\s|>)/);
   assert.doesNotMatch(panel, /\bd-flex\b/);
   assert.match(markup, /#accessory-confirmation:not\(\[hidden\]\)\s*\{\s*display:\s*flex;/);
+  assert.match(markup, /Confirming only updates the pending configuration\. Click Save at the bottom of this modal to apply it\./);
 });
 
 test('Plugin Config stages accessory edits without dropping command maps or other settings', async () => {
