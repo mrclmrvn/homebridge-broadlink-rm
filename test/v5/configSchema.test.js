@@ -175,9 +175,10 @@ test('device picker options match the selected address type and preserve the sel
   const field = harness.elements.get('discovered-device-field');
   const format = harness.elements.get('discovered-device-format');
   const details = harness.elements.get('discovered-device-details');
+  assert.equal(field.children[0].textContent, 'Devices');
   const buttons = field.children.find(item => item.children?.some(child => child.textContent === 'Use selected device'));
   const apply = buttons.children[0];
-  assert.equal(details.textContent || '', '');
+  assert.equal(details.textContent, 'Select a discovered device');
   assert.equal(field.children.indexOf(details), field.children.indexOf(select.parentElement) + 1);
   for (const [index, device] of devices.entries()) {
     assert.equal(select.options[index + 1].text, device.mac);
@@ -208,7 +209,7 @@ test('device picker options match the selected address type and preserve the sel
   assert.equal(details.textContent, `RM4 Mini — last seen ${new Date(devices[0].lastSeen).toLocaleString()}`);
   select.value = '';
   select.change();
-  assert.equal(details.textContent, '');
+  assert.equal(details.textContent, 'Select a discovered device');
   assert.equal(apply.disabled, true);
   select.value = devices[1].mac;
   select.change();

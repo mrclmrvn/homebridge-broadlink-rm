@@ -284,7 +284,7 @@
     devicePicker.devices = [];
     select.replaceChildren(new Option('Select a discovered device', ''));
     select.value = '';
-    details.textContent = '';
+    details.textContent = 'Select a discovered device';
     apply.disabled = true;
     if (!block || deviceScopeIsAmbiguous()) {
       errorMessage.textContent = 'Device picker unavailable: platform names must be unique.';
@@ -323,7 +323,7 @@
     const pickerLabel = document.createElement('label');
     pickerLabel.className = 'form-label';
     pickerLabel.htmlFor = 'discovered-device';
-    pickerLabel.textContent = 'Discovered Broadlink device';
+    pickerLabel.textContent = 'Devices';
     const select = document.createElement('select');
     select.id = pickerLabel.htmlFor;
     select.className = 'form-select';
@@ -331,6 +331,7 @@
     details.id = 'discovered-device-details';
     details.className = 'form-text';
     details.setAttribute('role', 'status');
+    details.textContent = 'Select a discovered device';
     const formatLabel = document.createElement('label');
     formatLabel.className = 'visually-hidden';
     formatLabel.htmlFor = 'discovered-device-format';
@@ -364,7 +365,7 @@
     select.addEventListener('change', () => {
       const device = devicePicker.devices.find(item => item.mac === select.value);
       apply.disabled = !device;
-      details.textContent = device ? `${device.name} — last seen ${new Date(device.lastSeen).toLocaleString()}` : '';
+      details.textContent = device ? `${device.name} — last seen ${new Date(device.lastSeen).toLocaleString()}` : 'Select a discovered device';
     });
     apply.addEventListener('click', () => {
       const accessory = accessories[selectedAccessory];
