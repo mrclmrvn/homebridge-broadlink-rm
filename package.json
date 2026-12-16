@@ -31,6 +31,16 @@
   "author": {
     "name": "mrclmrvn"
   },
+  "funding": [
+    {
+      "type": "github",
+      "url": "https://github.com/sponsors/mrclmrvn"
+    },
+    {
+      "type": "paypal",
+      "url": "http://paypal.me/mrclmrvn"
+    }
+  ],
   "repository": {
     "type": "git",
     "url": "git+https://github.com/mrclmrvn/homebridge-broadlink-rm.git"
