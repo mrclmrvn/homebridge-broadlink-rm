@@ -33,6 +33,7 @@
   const learnIrCode = document.getElementById('learn-ir-code');
   const stopLearnCapture = document.getElementById('stop-learn-capture');
   const instructions = 'Use JSON Config for platform settings or editing options outside the accessory schema.';
+  const selectDevicePrompt = 'Select a discovered device';
   const addAccessoryTab = document.getElementById('add-accessory');
   const controls = new Map([
     ['data', commandData],
@@ -265,7 +266,7 @@
     const { select, format, devices } = devicePicker;
     const selectedMac = select.value;
     select.replaceChildren();
-    select.add(new Option('Select a discovered device', ''));
+    select.add(new Option(selectDevicePrompt, ''));
     for (const device of devices) {
       const address = format.value === 'host' ? device.host : device.mac;
       select.add(new Option(address, device.mac));
@@ -282,9 +283,9 @@
     field.hidden = true;
     errorMessage.textContent = '';
     devicePicker.devices = [];
-    select.replaceChildren(new Option('Select a discovered device', ''));
+    select.replaceChildren(new Option(selectDevicePrompt, ''));
     select.value = '';
-    details.textContent = 'Select a discovered device';
+    details.textContent = selectDevicePrompt;
     apply.disabled = true;
     if (!block || deviceScopeIsAmbiguous()) {
       errorMessage.textContent = 'Device picker unavailable: platform names must be unique.';
@@ -331,7 +332,7 @@
     details.id = 'discovered-device-details';
     details.className = 'form-text';
     details.setAttribute('role', 'status');
-    details.textContent = 'Select a discovered device';
+    details.textContent = selectDevicePrompt;
     const formatLabel = document.createElement('label');
     formatLabel.className = 'visually-hidden';
     formatLabel.htmlFor = 'discovered-device-format';
@@ -366,7 +367,7 @@
     select.addEventListener('change', () => {
       const device = devicePicker.devices.find(item => item.mac === select.value);
       apply.disabled = !device;
-      details.textContent = device ? `${device.name} — last seen ${new Date(device.lastSeen).toLocaleString()}` : 'Select a discovered device';
+      details.textContent = device ? `${device.name} — last seen ${new Date(device.lastSeen).toLocaleString()}` : selectDevicePrompt;
     });
     apply.addEventListener('click', () => {
       const accessory = accessories[selectedAccessory];
