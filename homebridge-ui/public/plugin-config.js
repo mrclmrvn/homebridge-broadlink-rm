@@ -33,6 +33,8 @@
   const learnIrCode = document.getElementById('learn-ir-code');
   const stopLearnCapture = document.getElementById('stop-learn-capture');
   const instructions = 'Use JSON Config for platform settings or editing options outside the accessory schema.';
+  const devicePlaceholder = 'Devices';
+  const selectDevicePrompt = 'Select a discovered device';
   const addAccessoryTab = document.getElementById('add-accessory');
   const controls = new Map([
     ['data', commandData],
@@ -265,7 +267,7 @@
     const { select, format, devices } = devicePicker;
     const selectedMac = select.value;
     select.replaceChildren();
-    select.add(new Option('Select a discovered device', ''));
+    select.add(new Option(devicePlaceholder, ''));
     for (const device of devices) {
       const address = format.value === 'host' ? device.host : device.mac;
       select.add(new Option(address, device.mac));
@@ -278,13 +280,13 @@
     const request = ++devicePickerRequest;
     const block = selectedBlock();
     const scope = selectedScope();
-    const { field, select, apply, details, message, errorMessage } = devicePicker;
+    const { field, pickerLabel, select, apply, details, message, errorMessage } = devicePicker;
     field.hidden = true;
     errorMessage.textContent = '';
     devicePicker.devices = [];
-    select.replaceChildren(new Option('Select a discovered device', ''));
+    select.replaceChildren(new Option(devicePlaceholder, ''));
     select.value = '';
-    details.textContent = '';
+    details.textContent = selectDevicePrompt;
     apply.disabled = true;
     if (!block || deviceScopeIsAmbiguous()) {
       errorMessage.textContent = 'Device picker unavailable: platform names must be unique.';
@@ -294,6 +296,7 @@
       const cache = await homebridge.request('/discovered-devices', { scope });
       if (request !== devicePickerRequest) return;
       devicePicker.devices = Array.isArray(cache?.devices) ? cache.devices : [];
+      pickerLabel.textContent = `Discovered Broadlink device${devicePicker.devices.length > 1 ? 's' : ''}`;
       if (!devicePicker.devices.length) return;
       renderDeviceOptions();
       const age = Date.now() - cache?.runtimeSeen;
@@ -331,6 +334,7 @@
     details.id = 'discovered-device-details';
     details.className = 'form-text';
     details.setAttribute('role', 'status');
+    details.textContent = selectDevicePrompt;
     const formatLabel = document.createElement('label');
     formatLabel.className = 'visually-hidden';
     formatLabel.htmlFor = 'discovered-device-format';
@@ -347,6 +351,7 @@
     const buttons = document.createElement('div');
     buttons.className = 'd-flex gap-2 mt-2';
     const apply = document.createElement('button');
+    apply.id = 'apply-discovered-device';
     apply.type = 'button';
     apply.className = 'btn btn-outline-primary btn-sm';
     apply.textContent = 'Use selected device';
@@ -359,12 +364,12 @@
     buttons.append(apply);
     field.append(pickerLabel, row, details, buttons, message);
     container.append(field);
-    devicePicker = { field, select, format, apply, details, message, errorMessage, devices: [] };
+    devicePicker = { field, pickerLabel, select, format, apply, details, message, errorMessage, devices: [] };
     format.addEventListener('change', renderDeviceOptions);
     select.addEventListener('change', () => {
       const device = devicePicker.devices.find(item => item.mac === select.value);
       apply.disabled = !device;
-      details.textContent = device ? `${device.name} — last seen ${new Date(device.lastSeen).toLocaleString()}` : '';
+      details.textContent = device ? `${device.name} — last seen ${new Date(device.lastSeen).toLocaleString()}` : selectDevicePrompt;
     });
     apply.addEventListener('click', () => {
       const accessory = accessories[selectedAccessory];
