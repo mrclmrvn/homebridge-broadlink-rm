@@ -280,7 +280,7 @@
     const request = ++devicePickerRequest;
     const block = selectedBlock();
     const scope = selectedScope();
-    const { field, select, apply, details, message, errorMessage } = devicePicker;
+    const { field, pickerLabel, select, apply, details, message, errorMessage } = devicePicker;
     field.hidden = true;
     errorMessage.textContent = '';
     devicePicker.devices = [];
@@ -296,6 +296,7 @@
       const cache = await homebridge.request('/discovered-devices', { scope });
       if (request !== devicePickerRequest) return;
       devicePicker.devices = Array.isArray(cache?.devices) ? cache.devices : [];
+      pickerLabel.textContent = `Discovered Broadlink device${devicePicker.devices.length > 1 ? 's' : ''}`;
       if (!devicePicker.devices.length) return;
       renderDeviceOptions();
       const age = Date.now() - cache?.runtimeSeen;
@@ -363,7 +364,7 @@
     buttons.append(apply);
     field.append(pickerLabel, row, details, buttons, message);
     container.append(field);
-    devicePicker = { field, select, format, apply, details, message, errorMessage, devices: [] };
+    devicePicker = { field, pickerLabel, select, format, apply, details, message, errorMessage, devices: [] };
     format.addEventListener('change', renderDeviceOptions);
     select.addEventListener('change', () => {
       const device = devicePicker.devices.find(item => item.mac === select.value);

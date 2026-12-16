@@ -139,6 +139,7 @@ test('device picker confirms host changes and stages the selected MAC or IP', as
   const field = elements.get('discovered-device-field');
   const format = elements.get('discovered-device-format');
   assert.equal(field.hidden, false);
+  assert.equal(field.children[0].textContent, 'Discovered Broadlink device');
   assert.equal(field.parentElement, elements.get('field-host').parentElement.parentElement);
   assert.equal(select.parentElement, format.parentElement);
   assert.equal(format.value, 'mac');
@@ -175,7 +176,7 @@ test('device picker options match the selected address type and preserve the sel
   const field = harness.elements.get('discovered-device-field');
   const format = harness.elements.get('discovered-device-format');
   const details = harness.elements.get('discovered-device-details');
-  assert.equal(field.children[0].textContent, 'Discovered Broadlink device');
+  assert.equal(field.children[0].textContent, 'Discovered Broadlink devices');
   assert.equal(select.options[0].text, 'Devices');
   assert.equal(select.options[0].value, '');
   const buttons = field.children.find(item => item.children?.some(child => child.textContent === 'Use selected device'));
@@ -243,17 +244,28 @@ test('switching platform blocks updates picker visibility for each cache', async
   const harness = await loadConfigEditor([
     { platform: 'BroadlinkRM', name: 'Room 1', hideLearnButton: true, hideScanFrequencyButton: true,
       accessories: [{ name: 'Fan', type: 'fan' }] },
-    { platform: 'BroadlinkRM', name: 'Room 2', accessories: [{ name: 'Light', type: 'light' }] }
+    { platform: 'BroadlinkRM', name: 'Room 2', accessories: [{ name: 'Light', type: 'light' }] },
+    { platform: 'BroadlinkRM', name: 'Room 3', accessories: [{ name: 'Switch', type: 'switch' }] }
   ], undefined, undefined, async (path, payload) => ({
     devices: payload.scope.endsWith(':Room 1')
-      ? [{ name: 'RM', host: '192.0.2.10', mac: '01:02:03:04:05:06', lastSeen: Date.now() }]
-      : [], runtimeSeen: Date.now()
+      ? [
+        { name: 'RM', host: '192.0.2.10', mac: '01:02:03:04:05:06', lastSeen: Date.now() },
+        { name: 'RM2', host: '192.0.2.11', mac: '01:02:03:04:05:07', lastSeen: Date.now() }
+      ]
+      : payload.scope.endsWith(':Room 2')
+        ? [{ name: 'RM', host: '192.0.2.10', mac: '01:02:03:04:05:06', lastSeen: Date.now() }]
+        : [], runtimeSeen: Date.now()
   }));
   await new Promise(setImmediate);
   const { elements } = harness;
   const field = elements.get('discovered-device-field');
   assert.equal(field.hidden, false);
+  assert.equal(field.children[0].textContent, 'Discovered Broadlink devices');
   elements.get('accessory-tab-1').click();
+  await new Promise(setImmediate);
+  assert.equal(field.hidden, false);
+  assert.equal(field.children[0].textContent, 'Discovered Broadlink device');
+  elements.get('accessory-tab-2').click();
   await new Promise(setImmediate);
   assert.equal(field.hidden, true);
   elements.get('accessory-tab-0').click();
