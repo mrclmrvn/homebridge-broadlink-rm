@@ -129,18 +129,21 @@ test('device picker confirms host changes and stages the selected MAC or IP', as
   const cache = { runtimeSeen: Date.now(), devices: [
     { name: 'RM4 Pro', mac: '01:02:03:04:05:06', host: '192.0.2.10', lastSeen: Date.now() }
   ] };
-  const requests = [];
   const harness = await loadConfigEditor([{
     platform: 'BroadlinkRM', name: 'Living room', hideLearnButton: true, hideScanFrequencyButton: true,
     accessories: [{ name: 'Fan', type: 'fan', host: '192.0.2.5' }]
-  }], undefined, undefined, async (path, payload) => {
-    requests.push({ path, payload });
-    return path === '/scan-devices' ? { count: 1 } : cache;
-  });
+  }], undefined, undefined, async () => cache);
   await new Promise(setImmediate);
   const { elements } = harness;
   const select = elements.get('discovered-device');
-  const buttons = select.parentElement.children.find(item => item.children?.some(child => child.textContent === 'Scan for devices'));
+  const field = elements.get('discovered-device-field');
+  const format = elements.get('discovered-device-format');
+  assert.equal(field.hidden, false);
+  assert.equal(field.parentElement, elements.get('field-host').parentElement.parentElement);
+  assert.equal(select.parentElement, format.parentElement);
+  assert.equal(format.value, 'mac');
+  const buttons = field.children.find(item => item.children?.some(child => child.textContent === 'Use selected device'));
+  assert.equal(buttons.children.some(child => child.textContent === 'Scan for devices'), false);
   const apply = buttons.children.find(item => item.textContent === 'Use selected device');
   select.value = cache.devices[0].mac;
   select.change();
@@ -150,16 +153,72 @@ test('device picker confirms host changes and stages the selected MAC or IP', as
   elements.get('confirm-accessory-action').click();
   await new Promise(setImmediate);
   assert.equal(harness.staged[0].accessories[0].host, '01:02:03:04:05:06');
-  elements.get('discovered-device-format').value = 'host';
+  format.value = 'host';
+  format.change();
   apply.click();
   elements.get('confirm-accessory-action').click();
   await new Promise(setImmediate);
   assert.equal(harness.staged[0].accessories[0].host, '192.0.2.10');
-  await buttons.children.find(item => item.textContent === 'Scan for devices').click();
-  assert.ok(requests.some(item => item.path === '/scan-devices' && item.payload.scope.endsWith(':Living room')));
 });
 
-test('device picker prevents scans for disabled or ambiguous platform scopes', async () => {
+test('device picker options match the selected address type and preserve the selected device', async () => {
+  const devices = [
+    { name: 'RM4 Mini', mac: '01:02:03:04:05:06', host: '192.0.2.10', lastSeen: Date.now() },
+    { name: 'RM4 Pro', mac: '01:02:03:04:05:07', host: '192.0.2.11', lastSeen: Date.now() }
+  ];
+  const harness = await loadConfigEditor([{
+    platform: 'BroadlinkRM', hideLearnButton: true, hideScanFrequencyButton: true,
+    accessories: [{ name: 'Fan', type: 'fan' }]
+  }], undefined, undefined, async () => ({ devices, runtimeSeen: Date.now() }));
+  await new Promise(setImmediate);
+  const select = harness.elements.get('discovered-device');
+  const field = harness.elements.get('discovered-device-field');
+  const format = harness.elements.get('discovered-device-format');
+  const details = harness.elements.get('discovered-device-details');
+  const buttons = field.children.find(item => item.children?.some(child => child.textContent === 'Use selected device'));
+  const apply = buttons.children[0];
+  assert.equal(details.textContent || '', '');
+  assert.equal(field.children.indexOf(details), field.children.indexOf(select.parentElement) + 1);
+  for (const [index, device] of devices.entries()) {
+    assert.equal(select.options[index + 1].text, device.mac);
+  }
+  assert.equal(apply.disabled, true);
+  format.value = 'host';
+  format.change();
+  assert.equal(select.value, '');
+  assert.equal(apply.disabled, true);
+  for (const [index, device] of devices.entries()) {
+    assert.equal(select.options[index + 1].text, device.host);
+  }
+  select.value = devices[1].mac;
+  select.change();
+  assert.equal(details.textContent, `RM4 Pro — last seen ${new Date(devices[1].lastSeen).toLocaleString()}`);
+  format.value = 'mac';
+  format.change();
+  assert.equal(select.value, devices[1].mac);
+  assert.equal(apply.disabled, false);
+  assert.equal(select.options[2].text, devices[1].mac);
+  assert.match(details.textContent, /^RM4 Pro — last seen /);
+  format.value = 'host';
+  format.change();
+  assert.equal(select.value, devices[1].mac);
+  assert.equal(select.options[2].text, devices[1].host);
+  select.value = devices[0].mac;
+  select.change();
+  assert.equal(details.textContent, `RM4 Mini — last seen ${new Date(devices[0].lastSeen).toLocaleString()}`);
+  select.value = '';
+  select.change();
+  assert.equal(details.textContent, '');
+  assert.equal(apply.disabled, true);
+  select.value = devices[1].mac;
+  select.change();
+  apply.click();
+  harness.elements.get('confirm-accessory-action').click();
+  await new Promise(setImmediate);
+  assert.equal(harness.staged[0].accessories[0].host, devices[1].host);
+});
+
+test('device picker stays hidden for an empty cache or ambiguous platform scopes', async () => {
   let requests = 0;
   const block = { platform: 'BroadlinkRM', name: 'Same', disableDiscovery: true, hideLearnButton: true,
     hideScanFrequencyButton: true, accessories: [{ name: 'Fan', type: 'fan' }] };
@@ -167,31 +226,45 @@ test('device picker prevents scans for disabled or ambiguous platform scopes', a
     requests++; return { devices: [], runtimeSeen: Date.now(), discoveryDisabled: true };
   });
   await new Promise(setImmediate);
-  const select = harness.elements.get('discovered-device');
-  const buttons = select.parentElement.children.find(item => item.children?.some(child => child.textContent === 'Scan for devices'));
-  assert.equal(buttons.children.find(item => item.textContent === 'Scan for devices').disabled, true);
-  assert.match(harness.elements.get('discovered-device-status').textContent, /disabled/i);
+  assert.equal(harness.elements.get('discovered-device-field').hidden, true);
   const ambiguous = await loadConfigEditor([block, { ...block, accessories: [] }], undefined, undefined, async () => { requests++; });
   await new Promise(setImmediate);
-  assert.match(ambiguous.elements.get('discovered-device-status').textContent, /unique/);
+  assert.equal(ambiguous.elements.get('discovered-device-field').hidden, true);
+  assert.match(ambiguous.elements.get('discovered-device-error').textContent, /unique/);
   assert.equal(requests, 1);
 });
 
-test('device picker reports scan errors and preserves manual entry', async () => {
+test('switching platform blocks updates picker visibility for each cache', async () => {
+  const harness = await loadConfigEditor([
+    { platform: 'BroadlinkRM', name: 'Room 1', hideLearnButton: true, hideScanFrequencyButton: true,
+      accessories: [{ name: 'Fan', type: 'fan' }] },
+    { platform: 'BroadlinkRM', name: 'Room 2', accessories: [{ name: 'Light', type: 'light' }] }
+  ], undefined, undefined, async (path, payload) => ({
+    devices: payload.scope.endsWith(':Room 1')
+      ? [{ name: 'RM', host: '192.0.2.10', mac: '01:02:03:04:05:06', lastSeen: Date.now() }]
+      : [], runtimeSeen: Date.now()
+  }));
+  await new Promise(setImmediate);
+  const { elements } = harness;
+  const field = elements.get('discovered-device-field');
+  assert.equal(field.hidden, false);
+  elements.get('accessory-tab-1').click();
+  await new Promise(setImmediate);
+  assert.equal(field.hidden, true);
+  elements.get('accessory-tab-0').click();
+  await new Promise(setImmediate);
+  assert.equal(field.hidden, false);
+});
+
+test('device picker reports cache errors and preserves manual entry', async () => {
   const harness = await loadConfigEditor([{
     platform: 'BroadlinkRM', hideLearnButton: true, hideScanFrequencyButton: true,
     accessories: [{ name: 'Fan', type: 'fan' }]
-  }], undefined, undefined, async path => {
-    if (path === '/scan-devices') throw new Error('Bridge is unavailable');
-    return { devices: [] };
-  });
+  }], undefined, undefined, async () => { throw new Error('Bridge is unavailable'); });
   await new Promise(setImmediate);
   const { elements } = harness;
-  assert.match(elements.get('discovered-device-status').textContent, /not recently reported/);
-  const select = elements.get('discovered-device');
-  const buttons = select.parentElement.children.find(item => item.children?.some(child => child.textContent === 'Scan for devices'));
-  await buttons.children.find(item => item.textContent === 'Scan for devices').click();
-  assert.match(elements.get('discovered-device-status').textContent, /Bridge is unavailable/);
+  assert.equal(elements.get('discovered-device-field').hidden, true);
+  assert.match(elements.get('discovered-device-error').textContent, /Bridge is unavailable/);
   const host = elements.get('field-host');
   host.value = '192.0.2.42';
   elements.get('accessory-settings').input({ target: host });
