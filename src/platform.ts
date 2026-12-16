@@ -10,6 +10,7 @@ import {
 import { IRScheduler } from './helpers/irScheduler';
 import { ExternalStateStore } from './helpers/externalState';
 import { consumeLearnIrRequest, publishLearnedCode, publishLearnIrStatus, type LearnIrStatus } from './helpers/learnedCode';
+import { publishDeviceScanResult, takeDeviceScanRequests, updateDeviceCache } from './helpers/discoveredDevices';
 import { PLATFORM_NAME, PLUGIN_NAME } from './settings';
 import { DeviceManager } from './deviceManager';
 import { createAccessoryInstance, BaseAccessory, LearnCodeAccessory } from './accessories';
@@ -26,6 +27,10 @@ export class BroadlinkRMPlatform implements DynamicPlatformPlugin {
   private stopped = false;
   private learnRequestTimer?: NodeJS.Timeout;
   private processingLearnRequest = false;
+  private deviceUiTimer?: NodeJS.Timeout;
+  private processingDeviceUi = false;
+  private lastDeviceHeartbeat = 0;
+  private lastDeviceUiError?: string;
   private readonly externalIds = new Set<string>();
   private externalStateStore?: ExternalStateStore;
 
@@ -43,7 +48,9 @@ export class BroadlinkRMPlatform implements DynamicPlatformPlugin {
     this.Service = this.api.hap.Service;
     this.Characteristic = this.api.hap.Characteristic;
     this.irScheduler = new IRScheduler(config.irCommandDelay, config.irDeviceGroupDelay);
-    this.deviceManager = new DeviceManager(this.log);
+    this.deviceManager = new DeviceManager(this.log, (devices, lastScan) => {
+      if (this.api.user) updateDeviceCache(this.api.user.storagePath(), this.learnedCodeScope(), { devices, lastScan });
+    });
 
     this.log.info(`[${PLATFORM_NAME}] Initializing Broadlink RM v5 platform...`);
     this.showWelcomeMessage();
@@ -55,6 +62,7 @@ export class BroadlinkRMPlatform implements DynamicPlatformPlugin {
     this.api.on('shutdown', () => {
       this.stopped = true;
       if (this.learnRequestTimer) clearInterval(this.learnRequestTimer);
+      if (this.deviceUiTimer) clearInterval(this.deviceUiTimer);
       for (const instance of this.instances.values()) instance.dispose();
       this.deviceManager.closeAll();
     });
@@ -241,9 +249,48 @@ export class BroadlinkRMPlatform implements DynamicPlatformPlugin {
     }
 
     this.log.info(`[${PLATFORM_NAME}] Platform ready with ${this.instances.size} active accessories.`);
+    if (this.api.user) {
+      void this.processDeviceUiRequests();
+      this.deviceUiTimer = setInterval(() => void this.processDeviceUiRequests(), 500);
+      this.deviceUiTimer.unref?.();
+    }
     if ([...this.instances.values()].some(instance => instance instanceof LearnCodeAccessory)) {
       this.learnRequestTimer = setInterval(() => void this.processLearnIrRequest(), 250);
       this.learnRequestTimer.unref?.();
+    }
+  }
+
+  private async processDeviceUiRequests(): Promise<void> {
+    if (this.stopped || this.processingDeviceUi) return;
+    this.processingDeviceUi = true;
+    let requests: string[] = [];
+    try {
+      const storagePath = this.api.user.storagePath();
+      const scope = this.learnedCodeScope();
+      const now = Date.now();
+      if (now - this.lastDeviceHeartbeat >= 10000) {
+        updateDeviceCache(storagePath, scope, { runtimeSeen: now, discoveryDisabled: this.config.disableDiscovery === true });
+        this.lastDeviceHeartbeat = now;
+      }
+      requests = takeDeviceScanRequests(storagePath, scope);
+      this.lastDeviceUiError = undefined;
+      if (!requests.length) return;
+      const result = this.config.disableDiscovery === true
+        ? { error: 'Discovery is disabled. Enable automatic discovery or enter a host manually.' }
+        : await this.deviceManager.discover();
+      for (const id of requests) publishDeviceScanResult(storagePath, scope, id, result);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (message !== this.lastDeviceUiError) this.log.warn(`[${PLATFORM_NAME}] Device picker error: ${message}`);
+      this.lastDeviceUiError = message;
+      for (const id of requests) {
+        try { publishDeviceScanResult(this.api.user.storagePath(), this.learnedCodeScope(), id, { error: message }); }
+        catch (publishError) {
+          this.log.warn(`[${PLATFORM_NAME}] Could not report device scan result: ${publishError instanceof Error ? publishError.message : publishError}`);
+        }
+      }
+    } finally {
+      this.processingDeviceUi = false;
     }
   }
 

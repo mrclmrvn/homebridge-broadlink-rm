@@ -1,5 +1,6 @@
 import { Logging } from 'homebridge';
 import { RMDevice, discoverDevices, getDeviceInfo } from './broadlink';
+import type { CachedDevice } from './helpers/discoveredDevices';
 
 export interface HostConfig {
   address: string;
@@ -17,11 +18,11 @@ export class DeviceManager {
   private log: Logging;
   private closed = false;
   private readonly shutdown = new AbortController();
-  private discovering?: Promise<void>;
+  private discovering?: Promise<{ count?: number; error?: string }>;
   private rediscoveryTimer?: NodeJS.Timeout;
   private rediscoveryGeneration = 0;
 
-  constructor(log: Logging) {
+  constructor(log: Logging, private readonly onDiscovery?: (devices: CachedDevice[], scannedAt: number) => void) {
     this.log = log;
   }
 
@@ -83,16 +84,28 @@ export class DeviceManager {
     }
   }
 
-  public discover(timeoutMs: number = 3000): Promise<void> {
-    if (this.closed) return Promise.resolve();
+  public discover(timeoutMs: number = 3000): Promise<{ count?: number; error?: string }> {
+    if (this.closed) return Promise.resolve({ error: 'Device manager is shut down' });
     if (this.discovering) return this.discovering;
     this.discovering = (async () => {
       try {
         const discovered = await discoverDevices(timeoutMs, this.shutdown.signal);
         for (const item of discovered) this.registerDevice(item.device);
-        if (!this.closed) this.log.debug(`[DeviceManager] Discovery received ${discovered.length} device response(s).`);
+        if (this.closed) return { error: 'Device manager is shut down' };
+        const now = Date.now();
+        const devices = discovered.flatMap(item => {
+          if (item.device.host.startsWith('169.254.')) return [];
+          const device = this.getDevice(item.device.macAddress);
+          if (!device) return [];
+          return [{ mac: device.macAddress, host: device.host, devType: device.devType, port: device.port, lastSeen: now }];
+        });
+        this.onDiscovery?.(devices, now);
+        this.log.debug(`[DeviceManager] Discovery received ${discovered.length} device response(s).`);
+        return { count: devices.length };
       } catch (error) {
-        if (!this.closed) this.log.error(`[DeviceManager] Discovery error: ${error instanceof Error ? error.message : error}`);
+        const message = error instanceof Error ? error.message : String(error);
+        if (!this.closed) this.log.error(`[DeviceManager] Discovery error: ${message}`);
+        return { error: message };
       }
     })().finally(() => { this.discovering = undefined; });
     return this.discovering;

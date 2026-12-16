@@ -123,6 +123,8 @@
   let singleScope;
   let singleLearner;
   let latestLearnedCodeAfter = Date.now();
+  let devicePicker;
+  let devicePickerRequest = 0;
 
   function setLearnBatchStatus(state, label) {
     learnBatchStatus.dataset.state = state;
@@ -245,9 +247,142 @@
   }
 
   function selectedScope() {
-    const accessory = accessories[selectedAccessory];
-    const block = blocks.find(item => Array.isArray(item?.accessories) && item.accessories.includes(accessory));
+    const block = selectedBlock();
     return '@mrclmrvn/homebridge-broadlink-rm:' + (block?.name || 'BroadlinkRM');
+  }
+
+  function selectedBlock() {
+    const accessory = accessories[selectedAccessory];
+    return blocks.find(item => Array.isArray(item?.accessories) && item.accessories.includes(accessory));
+  }
+
+  function deviceScopeIsAmbiguous() {
+    const name = selectedBlock()?.name || 'BroadlinkRM';
+    return blocks.filter(block => (block?.name || 'BroadlinkRM') === name).length > 1;
+  }
+
+  function renderDeviceOptions() {
+    const { select, format, devices } = devicePicker;
+    const selectedMac = select.value;
+    select.replaceChildren();
+    select.add(new Option('Select a discovered device', ''));
+    for (const device of devices) {
+      const address = format.value === 'host' ? device.host : device.mac;
+      select.add(new Option(address, device.mac));
+    }
+    select.value = selectedMac;
+  }
+
+  async function loadDevicePicker() {
+    if (!devicePicker) return;
+    const request = ++devicePickerRequest;
+    const block = selectedBlock();
+    const scope = selectedScope();
+    const { field, select, apply, details, message, errorMessage } = devicePicker;
+    field.hidden = true;
+    errorMessage.textContent = '';
+    devicePicker.devices = [];
+    select.replaceChildren(new Option('Select a discovered device', ''));
+    select.value = '';
+    details.textContent = '';
+    apply.disabled = true;
+    if (!block || deviceScopeIsAmbiguous()) {
+      errorMessage.textContent = 'Device picker unavailable: platform names must be unique.';
+      return;
+    }
+    try {
+      const cache = await homebridge.request('/discovered-devices', { scope });
+      if (request !== devicePickerRequest) return;
+      devicePicker.devices = Array.isArray(cache?.devices) ? cache.devices : [];
+      if (!devicePicker.devices.length) return;
+      renderDeviceOptions();
+      const age = Date.now() - cache?.runtimeSeen;
+      const runtimeActive = Number.isFinite(age) && age >= -5000 && age < 30000;
+      const state = [
+        !runtimeActive ? 'The bridge has not recently reported in; cached devices may be stale.' : '',
+        block.disableDiscovery === true || cache?.discoveryDisabled === true
+          ? 'Discovery is disabled; enter a host manually or enable discovery and restart the bridge.' : '',
+        'Last seen does not indicate whether a device is online.'
+      ].filter(Boolean).join(' ');
+      message.textContent = state;
+      field.hidden = false;
+    } catch (error) {
+      if (request === devicePickerRequest) errorMessage.textContent = `Could not load discovered devices: ${error?.message || 'check the bridge logs or enter a host manually.'}`;
+    }
+  }
+
+  function addDevicePicker(container, hostControl) {
+    const field = document.createElement('div');
+    field.id = 'discovered-device-field';
+    field.hidden = true;
+    const errorMessage = document.createElement('div');
+    errorMessage.id = 'discovered-device-error';
+    errorMessage.className = 'form-text';
+    errorMessage.setAttribute('role', 'status');
+    hostControl.parentElement.append(errorMessage);
+    const pickerLabel = document.createElement('label');
+    pickerLabel.className = 'form-label';
+    pickerLabel.htmlFor = 'discovered-device';
+    pickerLabel.textContent = 'Discovered Broadlink device';
+    const select = document.createElement('select');
+    select.id = pickerLabel.htmlFor;
+    select.className = 'form-select';
+    const details = document.createElement('div');
+    details.id = 'discovered-device-details';
+    details.className = 'form-text';
+    details.setAttribute('role', 'status');
+    const formatLabel = document.createElement('label');
+    formatLabel.className = 'visually-hidden';
+    formatLabel.htmlFor = 'discovered-device-format';
+    formatLabel.textContent = 'Use address';
+    const format = document.createElement('select');
+    format.id = formatLabel.htmlFor;
+    format.className = 'form-select';
+    format.add(new Option('MAC (recommended)', 'mac'));
+    format.add(new Option('IP address', 'host'));
+    format.value = 'mac';
+    const row = document.createElement('div');
+    row.className = 'discovered-device-row';
+    row.append(select, formatLabel, format);
+    const buttons = document.createElement('div');
+    buttons.className = 'd-flex gap-2 mt-2';
+    const apply = document.createElement('button');
+    apply.type = 'button';
+    apply.className = 'btn btn-outline-primary btn-sm';
+    apply.textContent = 'Use selected device';
+    apply.disabled = true;
+    const message = document.createElement('div');
+    message.id = 'discovered-device-status';
+    message.className = 'form-text';
+    message.setAttribute('role', 'status');
+    select.setAttribute('aria-describedby', details.id + ' ' + message.id);
+    buttons.append(apply);
+    field.append(pickerLabel, row, details, buttons, message);
+    container.append(field);
+    devicePicker = { field, select, format, apply, details, message, errorMessage, devices: [] };
+    format.addEventListener('change', renderDeviceOptions);
+    select.addEventListener('change', () => {
+      const device = devicePicker.devices.find(item => item.mac === select.value);
+      apply.disabled = !device;
+      details.textContent = device ? `${device.name} — last seen ${new Date(device.lastSeen).toLocaleString()}` : '';
+    });
+    apply.addEventListener('click', () => {
+      const accessory = accessories[selectedAccessory];
+      const device = devicePicker.devices.find(item => item.mac === select.value);
+      if (!device || !accessory) return;
+      const value = format.value === 'host' ? device.host : device.mac;
+      const previous = hostControl.value;
+      if (value === previous) return;
+      const applySelection = () => {
+        if (accessories[selectedAccessory] !== accessory || hostControl.value !== previous) return;
+        dismissConfirmation();
+        hostControl.value = value;
+        hostControl.dispatchEvent(new Event('input', { bubbles: true }));
+      };
+      if (!newAccessories.has(accessory) && !firstInstallAccessories.has(accessory)) {
+        askForConfirmation('Changing the host changes this accessory’s HomeKit identity and may remove its saved state. Continue?', applySelection);
+      } else applySelection();
+    });
   }
 
   function findEnabledIrLearner() {
@@ -637,6 +772,7 @@
     }
 
     addFields(general, ['name', 'type', 'host']);
+    addDevicePicker(general, controls.get('host'));
     for (const [title, names] of [...groupDefinitions, ['Other settings']]) {
       const fieldset = document.createElement('fieldset');
       fieldset.className = 'broadlink-group';
@@ -791,6 +927,7 @@
     syncCommandData();
     updateFieldVisibility();
     void refreshLearnedCode();
+    void loadDevicePicker();
   }
 
   function updateFieldVisibility() {

@@ -2,6 +2,8 @@ const { createHash } = require('node:crypto');
 const { readFile } = require('node:fs/promises');
 const { join } = require('node:path');
 const { queueLearnIrRequest, queueStopLearnIrRequest } = require('../dist/helpers/learnedCode');
+const { readDeviceCache, queueDeviceScan, takeDeviceScanResult, removeDeviceScanRequest } = require('../dist/helpers/discoveredDevices');
+const { getDeviceInfo } = require('../dist/broadlink');
 
 import('@homebridge/plugin-ui-utils').then(({ HomebridgePluginUiServer }) => {
   class UiServer extends HomebridgePluginUiServer {
@@ -10,7 +12,32 @@ import('@homebridge/plugin-ui-utils').then(({ HomebridgePluginUiServer }) => {
       this.onRequest('/latest-learned-ir-code', this.latestLearnedIrCode.bind(this));
       this.onRequest('/start-learn-ir', this.startLearnIr.bind(this));
       this.onRequest('/stop-learn-ir', this.stopLearnIr.bind(this));
+      this.onRequest('/discovered-devices', this.discoveredDevices.bind(this));
+      this.onRequest('/scan-devices', this.scanDevices.bind(this));
       this.ready();
+    }
+
+    async discoveredDevices(payload = {}) {
+      const cache = readDeviceCache(this.homebridgeStoragePath, payload.scope);
+      return { ...cache, devices: cache.devices.map(device => ({ ...device, name: getDeviceInfo(device.devType).name })) };
+    }
+
+    async scanDevices(payload = {}) {
+      const id = queueDeviceScan(this.homebridgeStoragePath, payload.scope);
+      try {
+        const deadline = Date.now() + 12000;
+        while (Date.now() < deadline) {
+          const result = takeDeviceScanResult(this.homebridgeStoragePath, payload.scope, id);
+          if (result) {
+            if (result.error) throw new Error(result.error);
+            return result;
+          }
+          await new Promise(resolve => setTimeout(resolve, 250));
+        }
+        throw new Error('The Broadlink runtime did not respond. Check that the bridge is running.');
+      } finally {
+        removeDeviceScanRequest(this.homebridgeStoragePath, payload.scope, id);
+      }
     }
 
     async startLearnIr(payload = {}) {
