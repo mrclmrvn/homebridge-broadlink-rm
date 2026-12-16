@@ -348,6 +348,7 @@
     const buttons = document.createElement('div');
     buttons.className = 'd-flex gap-2 mt-2';
     const apply = document.createElement('button');
+    apply.id = 'apply-discovered-device';
     apply.type = 'button';
     apply.className = 'btn btn-outline-primary btn-sm';
     apply.textContent = 'Use selected device';
