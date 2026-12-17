@@ -32,8 +32,7 @@ globalThis.createBroadlinkDiffEditor = (container, original, modified, darkMode)
       theme: darkMode ? 'vs-dark' : 'vs',
       readOnly: true,
       originalEditable: false,
-      renderSideBySide: true,
-      useInlineViewWhenSpaceIsLimited: false,
+      renderSideBySide: false,
       automaticLayout: true,
       minimap: { enabled: false },
       scrollBeyondLastLine: false

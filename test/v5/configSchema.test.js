@@ -22,6 +22,7 @@ async function loadConfigEditor(config, commandEditorFactory, initialLatestLearn
   let refreshLearnedCode;
   let lastLearnRequestAt = 0;
   let stopLearnRequests = 0;
+  let positionObserver;
   let nextTimerId = 0;
   const timers = new Map();
 
@@ -41,13 +42,16 @@ async function loadConfigEditor(config, commandEditorFactory, initialLatestLearn
       },
       add(option) { this.options.push(option); },
       replaceChildren(...children) { this.options.length = 0; this.children = children; },
-      addEventListener(event, listener) { this[event] = listener; },
+      addEventListener(event, listener) {
+        if (event === 'close') this.onclose = listener;
+        else this[event] = listener;
+      },
       setAttribute(name, value) { this[name] = value; },
       removeAttribute(name) { delete this[name]; },
       focus() {},
       remove() { this.removed = true; },
       showModal() { this.open = true; },
-      close() { this.open = false; },
+      close() { this.open = false; this.onclose?.(); },
       append(...children) {
         this.children ??= [];
         for (const child of children) {
@@ -86,9 +90,15 @@ async function loadConfigEditor(config, commandEditorFactory, initialLatestLearn
   elements.get('field-disabled').type = 'checkbox';
 
   await runInNewContext(script, {
-    document: { getElementById: id => elements.get(id), createElement: element },
+    document: { getElementById: id => elements.get(id), createElement: element, documentElement: {} },
     window: { addEventListener() {} },
     Event: function Event(type) { this.type = type; },
+    IntersectionObserver: class {
+      constructor(callback) { this.callback = callback; positionObserver = this; }
+      observe() {}
+      unobserve() {}
+      disconnect() { this.disconnected = true; }
+    },
     createBroadlinkCommandEditor: commandEditorFactory,
     createBroadlinkDiffEditor: diffEditorFactory,
     setInterval(callback) { refreshLearnedCode = callback; return 1; },
@@ -125,6 +135,8 @@ async function loadConfigEditor(config, commandEditorFactory, initialLatestLearn
     setLatestLearnedCode(value) { latestLearnedCode = value; },
     get lastLearnRequestAt() { return lastLearnRequestAt; },
     get stopLearnRequests() { return stopLearnRequests; },
+    setVisibleBounds(rect) { positionObserver.callback([{ isIntersecting: true, intersectionRect: rect }]); },
+    get positionObserverDisconnected() { return positionObserver.disconnected; },
     runTimer(delay) {
       const entry = [...timers.entries()].find(([, timer]) => timer.delay === delay);
       if (!entry) throw new Error(`No timer scheduled for ${delay}ms`);
@@ -144,7 +156,7 @@ test('review shows staged JSON changes with sensitive values masked', async () =
       dispose() {}
     };
   };
-  const { elements } = await loadConfigEditor([{
+  const harness = await loadConfigEditor([{
     platform: 'BroadlinkRM', hideLearnButton: true, hideScanFrequencyButton: true,
     accessories: [{
       name: 'Fan', type: 'fan', mqttPassword: 'old-password', mqttUsername: 'old-username',
@@ -152,6 +164,7 @@ test('review shows staged JSON changes with sensitive values masked', async () =
       custom: { accessToken: 'nested-secret' }
     }]
   }], undefined, undefined, undefined, undefined, diffEditorFactory);
+  const { elements } = harness;
   const review = elements.get('review-config-changes');
   const panel = elements.get('config-changes');
   const before = elements.get('config-changes-before');
@@ -166,6 +179,13 @@ test('review shows staged JSON changes with sensitive values masked', async () =
   review.click();
   await new Promise(setImmediate);
   assert.equal(panel.open, true);
+  harness.setVisibleBounds({ x: 0, y: 600, width: 800, height: 500 });
+  assert.equal(panel.style.top, '600px');
+  assert.equal(panel.style.height, '500px');
+  harness.runTimer(250);
+  harness.setVisibleBounds({ x: 0, y: 700, width: 800, height: 400 });
+  assert.equal(panel.style.top, '700px');
+  assert.equal(panel.style.height, '400px');
   assert.equal(elements.get('config-changes-status').textContent, 'Changes are highlighted in the comparison.');
   assert.equal(elements.get('config-changes-editor').hidden, false);
   assert.equal(elements.get('config-changes-fallback').hidden, true);
@@ -203,6 +223,7 @@ test('review shows staged JSON changes with sensitive values masked', async () =
   assert.doesNotMatch(before.textContent + after.textContent, /old-password|nested-secret/);
   elements.get('close-config-changes').click();
   assert.equal(panel.open, false);
+  assert.equal(harness.positionObserverDisconnected, true);
   review.click();
   panel.keydown({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
   assert.equal(panel.open, false);

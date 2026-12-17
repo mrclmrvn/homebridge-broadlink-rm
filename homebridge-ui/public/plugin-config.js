@@ -108,6 +108,8 @@
   let configDiffEditor;
   let loadingConfigDiffEditor = false;
   let configDiffError = '';
+  let configChangesObserver;
+  let configChangesPositionTimer;
   let commandPlaceholderActive = false;
   let loadingEditor = false;
   let learnedCodeEditor;
@@ -244,6 +246,35 @@
     configChangesStatus.textContent = configDiffError ? summary + ' ' + configDiffError : summary;
   }
 
+  function observeConfigChangesPosition() {
+    configChangesObserver = new IntersectionObserver(([entry]) => {
+      if (!configChanges.open || !entry.isIntersecting) return;
+      const { x, y, width, height } = entry.intersectionRect;
+      if (configChanges.style.left === x + 'px' && configChanges.style.top === y + 'px'
+        && configChanges.style.width === width + 'px' && configChanges.style.height === height + 'px') return;
+      configChanges.style.inset = 'auto';
+      configChanges.style.left = x + 'px';
+      configChanges.style.top = y + 'px';
+      configChanges.style.width = width + 'px';
+      configChanges.style.height = height + 'px';
+      configDiffEditor?.layout();
+    });
+    const target = document.documentElement;
+    // Scrolling a taller iframe can move the visible rectangle without changing its intersection ratio.
+    const refresh = () => {
+      configChangesObserver.unobserve(target);
+      configChangesObserver.observe(target);
+      configChangesPositionTimer = setTimeout(refresh, 250);
+    };
+    refresh();
+  }
+
+  function stopObservingConfigChangesPosition() {
+    clearTimeout(configChangesPositionTimer);
+    configChangesObserver?.disconnect();
+    configChangesObserver = undefined;
+  }
+
   async function showConfigDiffEditor() {
     if (configDiffEditor) {
       configDiffEditor.layout();
@@ -267,7 +298,7 @@
       configDiffEditor = undefined;
       configChangesEditor.hidden = true;
       configChangesFallback.hidden = false;
-      configDiffError = 'Highlighted diff unavailable; showing unhighlighted JSON side by side.';
+      configDiffError = 'Highlighted diff unavailable; showing original and pending JSON below.';
       renderConfigChanges();
       console.error('Unable to open configuration diff editor:', error);
     } finally {
@@ -1433,9 +1464,11 @@
   reviewConfigChanges.disabled = configsEqual(originalConfig, stagedConfig);
   reviewConfigChanges.addEventListener('click', () => {
     configChanges.showModal();
+    observeConfigChangesPosition();
     renderConfigChanges();
     void showConfigDiffEditor();
   });
+  configChanges.addEventListener('close', stopObservingConfigChangesPosition);
   closeConfigChanges.addEventListener('click', () => configChanges.close());
   configChanges.addEventListener('keydown', event => {
     if (event.key !== 'Escape') return;
@@ -1597,6 +1630,7 @@
     if (!document.hidden) void refreshLearnedCode();
   }, 1500);
   window.addEventListener('pagehide', () => {
+    stopObservingConfigChangesPosition();
     configDiffEditor?.dispose();
     clearInterval(learnedCodeTimer);
     clearTimeout(learnPendingTimer);
