@@ -7,6 +7,8 @@ import type { SensorSource } from './sensorSource';
 import { stateKind, type StateFields } from '../helpers/state';
 import fakegatoHistory from 'fakegato-history';
 
+const pluginVersion: string = require('../../package.json').version;
+
 export abstract class BaseAccessory {
   protected readonly platform: BroadlinkRMPlatform;
   protected readonly accessory: PlatformAccessory;
@@ -40,7 +42,7 @@ export abstract class BaseAccessory {
       .setCharacteristic(this.platform.Characteristic.Manufacturer, 'Broadlink')
       .setCharacteristic(this.platform.Characteristic.Model, this.config.type || 'RM Accessory')
       .setCharacteristic(this.platform.Characteristic.SerialNumber, this.accessory.UUID)
-      .setCharacteristic(this.platform.Characteristic.FirmwareRevision, '5.0.0');
+      .setCharacteristic(this.platform.Characteristic.FirmwareRevision, pluginVersion);
   }
 
   /** Release accessory-owned resources on platform shutdown or removal. */

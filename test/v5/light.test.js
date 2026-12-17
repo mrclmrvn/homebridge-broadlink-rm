@@ -12,7 +12,7 @@ function setup(options = {}) {
       });
       return controls.get(key);
     },
-    setCharacteristic() { return this; },
+    setCharacteristic(key, value) { this.getCharacteristic(key).value = value; return this; },
     updateCharacteristic(key, value) { this.getCharacteristic(key).value = value; },
     testCharacteristic(key) { return controls.has(key); },
     removeCharacteristic(characteristic) {
@@ -29,6 +29,11 @@ function setup(options = {}) {
   assert.ok(instance instanceof LightAccessory);
   return { controls, sent, device, config, platform, accessory };
 }
+
+test('accessory revision follows the installed plugin version', () => {
+  const { controls } = setup();
+  assert.equal(controls.get('FirmwareRevision').value, require('../../package.json').version);
+});
 
 test('light maps brightness, powers off at zero and restores last brightness', async () => {
   const { controls: c, sent } = setup({ useLastKnownBrightness: true });
