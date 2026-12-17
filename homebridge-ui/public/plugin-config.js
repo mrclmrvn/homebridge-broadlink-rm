@@ -479,7 +479,7 @@
     const apply = document.createElement('button');
     apply.id = 'apply-discovered-device';
     apply.type = 'button';
-    apply.className = 'btn btn-outline-primary btn-sm';
+    apply.className = 'btn btn-outline-primary btn-sm broadlink-muted-disabled';
     apply.textContent = 'Use selected device';
     apply.disabled = true;
     const message = document.createElement('div');
