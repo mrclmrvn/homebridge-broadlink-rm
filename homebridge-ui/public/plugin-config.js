@@ -10,6 +10,14 @@
   const confirmAccessoryAction = document.getElementById('confirm-accessory-action');
   const dismissAccessoryAction = document.getElementById('dismiss-accessory-action');
   const status = document.getElementById('config-status');
+  const reviewConfigChanges = document.getElementById('review-config-changes');
+  const configChanges = document.getElementById('config-changes');
+  const closeConfigChanges = document.getElementById('close-config-changes');
+  const configChangesStatus = document.getElementById('config-changes-status');
+  const configChangesEditor = document.getElementById('config-changes-editor');
+  const configChangesFallback = document.getElementById('config-changes-fallback');
+  const configChangesBefore = document.getElementById('config-changes-before');
+  const configChangesAfter = document.getElementById('config-changes-after');
   const commandData = document.getElementById('command-data');
   const commandEditorHost = document.getElementById('command-editor');
   const commandWrapLines = document.getElementById('command-wrap-lines');
@@ -92,9 +100,14 @@
   let selectedAccessory = 0;
   const errors = new Map();
   let blocks;
+  let originalConfig;
+  let stagedConfig;
   let properties;
   let revision = 0;
   let commandEditor;
+  let configDiffEditor;
+  let loadingConfigDiffEditor = false;
+  let configDiffError = '';
   let commandPlaceholderActive = false;
   let loadingEditor = false;
   let learnedCodeEditor;
@@ -188,6 +201,77 @@
     ['hideWelcomeMessage', 'Hide Welcome Message', 'boolean', 'Hide the startup welcome message.']
   ];
 
+  function isSensitiveConfigKey(key) {
+    return /password|passwd|secret|token|credential|authorization|username|api.?key|private.?key/i.test(key);
+  }
+
+  function redactConfigValue(value, key = '', previous, markChanges = false) {
+    const changed = markChanges && previous !== undefined && JSON.stringify(value) !== JSON.stringify(previous);
+    if (isSensitiveConfigKey(key)) {
+      return changed ? '[redacted: changed]' : '[redacted]';
+    }
+    if (typeof value === 'string' && /^[a-z][a-z\d+.-]*:\/\//i.test(value)
+      && (value.includes('@') || value.includes('?') || value.includes('#'))) {
+      return changed ? '[redacted URL: changed]' : '[redacted URL]';
+    }
+    if (Array.isArray(value)) {
+      return value.map((item, index) => redactConfigValue(item, '', previous?.[index], markChanges));
+    }
+    if (value && typeof value === 'object') {
+      return Object.fromEntries(Object.entries(value).map(([name, item]) =>
+        [name, redactConfigValue(item, name, previous?.[name], markChanges)]));
+    }
+    return value;
+  }
+
+  function renderConfigChanges() {
+    const before = JSON.stringify(redactConfigValue(originalConfig), null, 2);
+    const after = JSON.stringify(redactConfigValue(stagedConfig, '', originalConfig, true), null, 2);
+    configChangesBefore.textContent = before;
+    configChangesAfter.textContent = after;
+    configDiffEditor?.setValues(before, after);
+    const summary = JSON.stringify(originalConfig) === JSON.stringify(stagedConfig)
+      ? 'No pending changes.' : 'Changes are highlighted in the comparison.';
+    configChangesStatus.textContent = configDiffError ? summary + ' ' + configDiffError : summary;
+  }
+
+  async function showConfigDiffEditor() {
+    if (configDiffEditor) {
+      configDiffEditor.layout();
+      return;
+    }
+    if (loadingConfigDiffEditor) return;
+    loadingConfigDiffEditor = true;
+    try {
+      if (!globalThis.createBroadlinkDiffEditor) throw new Error('Diff editor is unavailable.');
+      const darkMode = await homebridge.userCurrentLightingMode?.() === 'dark';
+      if (!configChanges.open) return;
+      configChangesEditor.hidden = false;
+      configDiffEditor = globalThis.createBroadlinkDiffEditor(
+        configChangesEditor, configChangesBefore.textContent, configChangesAfter.textContent, darkMode);
+      configChangesFallback.hidden = true;
+      configDiffError = '';
+      renderConfigChanges();
+      configDiffEditor.layout();
+    } catch (error) {
+      configDiffEditor?.dispose();
+      configDiffEditor = undefined;
+      configChangesEditor.hidden = true;
+      configChangesFallback.hidden = false;
+      configDiffError = 'Highlighted diff unavailable; showing unhighlighted JSON side by side.';
+      renderConfigChanges();
+      console.error('Unable to open configuration diff editor:', error);
+    } finally {
+      loadingConfigDiffEditor = false;
+    }
+  }
+
+  async function updateStagedConfig(snapshot) {
+    await homebridge.updatePluginConfig(snapshot);
+    stagedConfig = snapshot;
+    if (configChanges.open) renderConfigChanges();
+  }
+
   function addPlatformSettings(block) {
     for (const [name, title, type, description] of platformSettings) {
       const field = document.createElement('div');
@@ -238,7 +322,7 @@
         status.textContent = 'Applying changes…';
         pending = pending.then(async () => {
           try {
-            await homebridge.updatePluginConfig(snapshot);
+            await updateStagedConfig(snapshot);
             status.textContent = instructions;
             homebridge.enableSaveButton();
           } catch {
@@ -711,7 +795,7 @@
     status.textContent = 'Applying changes…';
     pending = pending.then(async () => {
       try {
-        await homebridge.updatePluginConfig(snapshot);
+        await updateStagedConfig(snapshot);
         status.textContent = instructions;
         homebridge.enableSaveButton();
       } catch {
@@ -1282,6 +1366,8 @@
       homebridge.getPluginConfig(),
       homebridge.getPluginConfigSchema()
     ]);
+    originalConfig = JSON.parse(JSON.stringify(config));
+    stagedConfig = originalConfig;
     blocks = config;
     properties = configSchema.schema.properties.accessories.items.properties;
     addSettings();
@@ -1306,7 +1392,7 @@
         if (!Array.isArray(platformBlock.accessories)) platformBlock.accessories = [];
         platformBlock.accessories.push(...defaults);
         try {
-          await homebridge.updatePluginConfig(JSON.parse(JSON.stringify(blocks)));
+          await updateStagedConfig(JSON.parse(JSON.stringify(blocks)));
           homebridge.enableSaveButton();
         } catch {
           status.textContent = 'Default learning accessories were added but could not be applied. Edit a field to retry.';
@@ -1333,6 +1419,20 @@
     status.textContent = 'Unable to load the configuration. Close Settings and try again.';
     return;
   }
+
+  reviewConfigChanges.disabled = false;
+  reviewConfigChanges.addEventListener('click', () => {
+    configChanges.showModal();
+    renderConfigChanges();
+    void showConfigDiffEditor();
+  });
+  closeConfigChanges.addEventListener('click', () => configChanges.close());
+  configChanges.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    event.stopPropagation();
+    configChanges.close();
+  }, true);
 
   const selectSection = bindTabs(sectionTabs, index => {
     const accessory = accessories[selectedAccessory];
@@ -1399,7 +1499,7 @@
     status.textContent = 'Applying changes…';
     pending = pending.then(async () => {
       try {
-        await homebridge.updatePluginConfig(snapshot);
+        await updateStagedConfig(snapshot);
         status.textContent = instructions;
         homebridge.enableSaveButton();
       } catch {
@@ -1473,7 +1573,7 @@
     pending = pending.then(async () => {
       if (edit !== revision) return;
       try {
-        await homebridge.updatePluginConfig(snapshot);
+        await updateStagedConfig(snapshot);
         if (edit !== revision) return;
         status.textContent = instructions;
         homebridge.enableSaveButton();
@@ -1487,6 +1587,7 @@
     if (!document.hidden) void refreshLearnedCode();
   }, 1500);
   window.addEventListener('pagehide', () => {
+    configDiffEditor?.dispose();
     clearInterval(learnedCodeTimer);
     clearTimeout(learnPendingTimer);
     clearTimeout(singleLearnPendingTimer);

@@ -13,7 +13,7 @@ function visible(field, type, index = 0) {
   return new Function('model', 'arrayIndices', condition.functionBody)({ accessories }, [index]);
 }
 
-async function loadConfigEditor(config, commandEditorFactory, initialLatestLearnedCode = { code: '', capturedAt: 0 }, deviceRequest) {
+async function loadConfigEditor(config, commandEditorFactory, initialLatestLearnedCode = { code: '', capturedAt: 0 }, deviceRequest, updateConfig, diffEditorFactory = () => ({ setValues() {}, layout() {}, dispose() {} })) {
   const script = readFileSync(require.resolve('../../homebridge-ui/public/plugin-config.js'), 'utf8');
   const elements = new Map();
   let staged;
@@ -46,6 +46,8 @@ async function loadConfigEditor(config, commandEditorFactory, initialLatestLearn
       removeAttribute(name) { delete this[name]; },
       focus() {},
       remove() { this.removed = true; },
+      showModal() { this.open = true; },
+      close() { this.open = false; },
       append(...children) {
         this.children ??= [];
         for (const child of children) {
@@ -63,7 +65,9 @@ async function loadConfigEditor(config, commandEditorFactory, initialLatestLearn
 
   for (const id of [
     'platform-fields', 'accessory-tabs', 'add-accessory', 'settings-tab', 'data-tab', 'settings-panel', 'data-panel',
-    'accessory-settings', 'accessory-fields', 'config-status', 'command-data', 'command-editor',
+    'accessory-settings', 'accessory-fields', 'config-status', 'review-config-changes', 'config-changes',
+    'close-config-changes', 'config-changes-status', 'config-changes-editor', 'config-changes-fallback',
+    'config-changes-before', 'config-changes-after', 'command-data', 'command-editor',
     'command-wrap-lines', 'delete-accessory', 'cancel-accessory', 'accessory-confirmation',
     'accessory-confirmation-message', 'confirm-accessory-action', 'dismiss-accessory-action', 'field-disabled',
     'batch-capture-panel', 'single-accessory-data', 'learned-code-panel', 'learned-code-editor', 'learned-code', 'learned-code-status',
@@ -72,6 +76,7 @@ async function loadConfigEditor(config, commandEditorFactory, initialLatestLearn
     'copy-latest-learned-ir-code', 'learn-latest-ir-code', 'batch-capture-hint'
   ]) elements.set(id, element());
   elements.get('learn-code-count').value = '2';
+  elements.get('config-changes-editor').hidden = true;
   elements.get('learned-code').value = '';
   elements.get('clear-learned-code').disabled = true;
   elements.get('copy-learned-code').disabled = true;
@@ -85,6 +90,7 @@ async function loadConfigEditor(config, commandEditorFactory, initialLatestLearn
     window: { addEventListener() {} },
     Event: function Event(type) { this.type = type; },
     createBroadlinkCommandEditor: commandEditorFactory,
+    createBroadlinkDiffEditor: diffEditorFactory,
     setInterval(callback) { refreshLearnedCode = callback; return 1; },
     clearInterval() {},
     setTimeout(callback, delay) { const id = ++nextTimerId; timers.set(id, { callback, delay }); return id; },
@@ -107,7 +113,10 @@ async function loadConfigEditor(config, commandEditorFactory, initialLatestLearn
       },
       disableSaveButton: () => { canSave = false; },
       enableSaveButton: () => { canSave = true; },
-      updatePluginConfig: async blocks => { staged = structuredClone(blocks); }
+      updatePluginConfig: async blocks => {
+        if (updateConfig) await updateConfig(blocks);
+        staged = structuredClone(blocks);
+      }
     }
   });
 
@@ -124,6 +133,129 @@ async function loadConfigEditor(config, commandEditorFactory, initialLatestLearn
     }
   };
 }
+
+test('review shows staged JSON changes with sensitive values masked', async () => {
+  let editorValues;
+  const diffEditorFactory = (host, before, after) => {
+    editorValues = [before, after];
+    return {
+      setValues(original, modified) { editorValues = [original, modified]; },
+      layout() {},
+      dispose() {}
+    };
+  };
+  const { elements } = await loadConfigEditor([{
+    platform: 'BroadlinkRM', hideLearnButton: true, hideScanFrequencyButton: true,
+    accessories: [{
+      name: 'Fan', type: 'fan', mqttPassword: 'old-password', mqttUsername: 'old-username',
+      mqttURL: 'mqtt://old-user:old-password@example.test',
+      custom: { accessToken: 'nested-secret' }
+    }]
+  }], undefined, undefined, undefined, undefined, diffEditorFactory);
+  const review = elements.get('review-config-changes');
+  const panel = elements.get('config-changes');
+  const before = elements.get('config-changes-before');
+  const after = elements.get('config-changes-after');
+  review.click();
+  await new Promise(setImmediate);
+  assert.equal(panel.open, true);
+  assert.equal(elements.get('config-changes-status').textContent, 'No pending changes.');
+  assert.equal(elements.get('config-changes-editor').hidden, false);
+  assert.equal(elements.get('config-changes-fallback').hidden, true);
+  const form = elements.get('accessory-settings');
+  for (const [name, value] of [
+    ['name', 'Updated Fan'],
+    ['mqttPassword', 'new-password'],
+    ['mqttUsername', 'new-username'],
+    ['mqttURL', 'mqtt://new-user:new-password@example.test?token=query-secret']
+  ]) {
+    const control = elements.get('field-' + name);
+    control.value = value;
+    form.input({ target: control });
+    await new Promise(setImmediate);
+  }
+  const original = JSON.parse(before.textContent)[0].accessories[0];
+  const modified = JSON.parse(after.textContent)[0].accessories[0];
+  assert.equal(original.name, 'Fan');
+  assert.equal(modified.name, 'Updated Fan');
+  assert.equal(original.mqttPassword, '[redacted]');
+  assert.equal(modified.mqttPassword, '[redacted: changed]');
+  assert.equal(original.mqttUsername, '[redacted]');
+  assert.equal(modified.mqttUsername, '[redacted: changed]');
+  assert.equal(original.mqttURL, '[redacted URL]');
+  assert.equal(modified.mqttURL, '[redacted URL: changed]');
+  assert.deepEqual(editorValues, [before.textContent, after.textContent]);
+  assert.doesNotMatch(before.textContent + after.textContent, /old-password|new-password|old-user|new-user|query-secret|nested-secret/);
+  const platformSetting = elements.get('platform-hideWelcomeMessage');
+  platformSetting.checked = true;
+  platformSetting.change();
+  await new Promise(setImmediate);
+  assert.equal(JSON.parse(after.textContent)[0].hideWelcomeMessage, true);
+  elements.get('delete-accessory').click();
+  elements.get('confirm-accessory-action').click();
+  await new Promise(setImmediate);
+  assert.equal(JSON.parse(after.textContent)[0].accessories, undefined);
+  assert.doesNotMatch(before.textContent + after.textContent, /old-password|nested-secret/);
+  elements.get('close-config-changes').click();
+  assert.equal(panel.open, false);
+  review.click();
+  panel.keydown({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
+  assert.equal(panel.open, false);
+});
+
+test('review excludes edits until staging succeeds and reports reversions', async () => {
+  let release;
+  let fail = false;
+  const { elements } = await loadConfigEditor([{
+    platform: 'BroadlinkRM', hideLearnButton: true, hideScanFrequencyButton: true,
+    accessories: [{ name: 'Fan', type: 'fan' }]
+  }], undefined, undefined, undefined, () => {
+    if (fail) throw new Error('staging failed');
+    return new Promise(resolve => { release = resolve; });
+  });
+  elements.get('review-config-changes').click();
+  const name = elements.get('field-name');
+  name.value = 'Updated Fan';
+  elements.get('accessory-settings').input({ target: name });
+  await new Promise(setImmediate);
+  assert.equal(elements.get('config-changes-status').textContent, 'No pending changes.');
+  release();
+  await new Promise(setImmediate);
+  assert.match(elements.get('config-changes-after').textContent, /Updated Fan/);
+  fail = true;
+  name.value = 'Not staged';
+  elements.get('accessory-settings').input({ target: name });
+  await new Promise(setImmediate);
+  assert.doesNotMatch(elements.get('config-changes-after').textContent, /Not staged/);
+  assert.match(elements.get('config-status').textContent, /Unable to apply changes/);
+  fail = false;
+  name.value = 'Fan';
+  elements.get('accessory-settings').input({ target: name });
+  await new Promise(setImmediate);
+  release();
+  await new Promise(setImmediate);
+  assert.equal(elements.get('config-changes-status').textContent, 'No pending changes.');
+});
+
+test('review includes automatically staged default accessories', async () => {
+  const { elements } = await loadConfigEditor([{ platform: 'BroadlinkRM' }]);
+  elements.get('review-config-changes').click();
+  assert.match(elements.get('config-changes-after').textContent, /"type": "learn-code"/);
+});
+
+test('review reports an unavailable diff editor and shows masked JSON', async () => {
+  const { elements } = await loadConfigEditor([{
+    platform: 'BroadlinkRM', hideLearnButton: true, hideScanFrequencyButton: true,
+    accessories: [{ name: 'Fan', type: 'fan', mqttPassword: 'secret-value' }]
+  }], undefined, undefined, undefined, undefined, null);
+  elements.get('review-config-changes').click();
+  await new Promise(setImmediate);
+  assert.equal(elements.get('config-changes-editor').hidden, true);
+  assert.equal(elements.get('config-changes-fallback').hidden, false);
+  assert.match(elements.get('config-changes-status').textContent, /Highlighted diff unavailable/);
+  assert.match(elements.get('config-changes-before').textContent, /\[redacted\]/);
+  assert.doesNotMatch(elements.get('config-changes-before').textContent, /secret-value/);
+});
 
 test('device picker confirms host changes and stages the selected MAC or IP', async () => {
   const cache = { runtimeSeen: Date.now(), devices: [
@@ -1027,7 +1159,7 @@ test('Plugin Config stages accessory edits without dropping command maps or othe
     };
   }
 
-  for (const id of ['platform-fields', 'accessory-tabs', 'add-accessory', 'settings-tab', 'data-tab', 'settings-panel', 'data-panel', 'accessory-settings', 'accessory-fields', 'config-status', 'command-data', 'command-wrap-lines', 'delete-accessory', 'cancel-accessory', 'accessory-confirmation', 'accessory-confirmation-message', 'confirm-accessory-action', 'dismiss-accessory-action', 'field-disabled', 'batch-capture-panel', 'single-accessory-data', 'learned-code-panel', 'learned-code-editor', 'learned-code', 'learned-code-status', 'learn-code-count', 'learn-capture-until-finished', 'learn-batch-status', 'clear-learned-code', 'copy-learned-code', 'learn-ir-code', 'stop-learn-capture', 'latest-learned-ir-code', 'latest-learned-ir-status', 'clear-latest-learned-ir-code', 'copy-latest-learned-ir-code', 'learn-latest-ir-code', 'batch-capture-hint']) {
+  for (const id of ['platform-fields', 'accessory-tabs', 'add-accessory', 'settings-tab', 'data-tab', 'settings-panel', 'data-panel', 'accessory-settings', 'accessory-fields', 'config-status', 'review-config-changes', 'config-changes', 'close-config-changes', 'config-changes-status', 'config-changes-editor', 'config-changes-fallback', 'config-changes-before', 'config-changes-after', 'command-data', 'command-wrap-lines', 'delete-accessory', 'cancel-accessory', 'accessory-confirmation', 'accessory-confirmation-message', 'confirm-accessory-action', 'dismiss-accessory-action', 'field-disabled', 'batch-capture-panel', 'single-accessory-data', 'learned-code-panel', 'learned-code-editor', 'learned-code', 'learned-code-status', 'learn-code-count', 'learn-capture-until-finished', 'learn-batch-status', 'clear-learned-code', 'copy-learned-code', 'learn-ir-code', 'stop-learn-capture', 'latest-learned-ir-code', 'latest-learned-ir-status', 'clear-latest-learned-ir-code', 'copy-latest-learned-ir-code', 'learn-latest-ir-code', 'batch-capture-hint']) {
     elements.set(id, element());
   }
   const data = elements.get('command-data');
