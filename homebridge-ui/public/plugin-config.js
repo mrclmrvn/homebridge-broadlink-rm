@@ -201,6 +201,15 @@
     ['hideWelcomeMessage', 'Hide Welcome Message', 'boolean', 'Hide the startup welcome message.']
   ];
 
+  function configsEqual(left, right) {
+    if (left === right) return true;
+    if (!left || !right || typeof left !== 'object' || typeof right !== 'object'
+      || Array.isArray(left) !== Array.isArray(right)) return false;
+    const keys = Object.keys(left);
+    return keys.length === Object.keys(right).length
+      && keys.every(key => Object.hasOwn(right, key) && configsEqual(left[key], right[key]));
+  }
+
   function isSensitiveConfigKey(key) {
     return /password|passwd|secret|token|credential|authorization|username|api.?key|private.?key/i.test(key);
   }
@@ -230,7 +239,7 @@
     configChangesBefore.textContent = before;
     configChangesAfter.textContent = after;
     configDiffEditor?.setValues(before, after);
-    const summary = JSON.stringify(originalConfig) === JSON.stringify(stagedConfig)
+    const summary = configsEqual(originalConfig, stagedConfig)
       ? 'No pending changes.' : 'Changes are highlighted in the comparison.';
     configChangesStatus.textContent = configDiffError ? summary + ' ' + configDiffError : summary;
   }
@@ -269,6 +278,7 @@
   async function updateStagedConfig(snapshot) {
     await homebridge.updatePluginConfig(snapshot);
     stagedConfig = snapshot;
+    reviewConfigChanges.disabled = configsEqual(originalConfig, stagedConfig);
     if (configChanges.open) renderConfigChanges();
   }
 
@@ -1420,7 +1430,7 @@
     return;
   }
 
-  reviewConfigChanges.disabled = false;
+  reviewConfigChanges.disabled = configsEqual(originalConfig, stagedConfig);
   reviewConfigChanges.addEventListener('click', () => {
     configChanges.showModal();
     renderConfigChanges();

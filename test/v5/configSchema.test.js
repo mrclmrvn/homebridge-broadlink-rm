@@ -156,15 +156,20 @@ test('review shows staged JSON changes with sensitive values masked', async () =
   const panel = elements.get('config-changes');
   const before = elements.get('config-changes-before');
   const after = elements.get('config-changes-after');
+  assert.equal(review.disabled, true);
+  const form = elements.get('accessory-settings');
+  const name = elements.get('field-name');
+  name.value = 'Updated Fan';
+  form.input({ target: name });
+  await new Promise(setImmediate);
+  assert.equal(review.disabled, false);
   review.click();
   await new Promise(setImmediate);
   assert.equal(panel.open, true);
-  assert.equal(elements.get('config-changes-status').textContent, 'No pending changes.');
+  assert.equal(elements.get('config-changes-status').textContent, 'Changes are highlighted in the comparison.');
   assert.equal(elements.get('config-changes-editor').hidden, false);
   assert.equal(elements.get('config-changes-fallback').hidden, true);
-  const form = elements.get('accessory-settings');
   for (const [name, value] of [
-    ['name', 'Updated Fan'],
     ['mqttPassword', 'new-password'],
     ['mqttUsername', 'new-username'],
     ['mqttURL', 'mqtt://new-user:new-password@example.test?token=query-secret']
@@ -205,7 +210,7 @@ test('review shows staged JSON changes with sensitive values masked', async () =
 
 test('review excludes edits until staging succeeds and reports reversions', async () => {
   let release;
-  let fail = false;
+  let fail = true;
   const { elements } = await loadConfigEditor([{
     platform: 'BroadlinkRM', hideLearnButton: true, hideScanFrequencyButton: true,
     accessories: [{ name: 'Fan', type: 'fan' }]
@@ -213,14 +218,22 @@ test('review excludes edits until staging succeeds and reports reversions', asyn
     if (fail) throw new Error('staging failed');
     return new Promise(resolve => { release = resolve; });
   });
-  elements.get('review-config-changes').click();
+  const review = elements.get('review-config-changes');
+  assert.equal(review.disabled, true);
   const name = elements.get('field-name');
   name.value = 'Updated Fan';
   elements.get('accessory-settings').input({ target: name });
   await new Promise(setImmediate);
-  assert.equal(elements.get('config-changes-status').textContent, 'No pending changes.');
+  assert.equal(review.disabled, true);
+  assert.match(elements.get('config-status').textContent, /Unable to apply changes/);
+  fail = false;
+  elements.get('accessory-settings').input({ target: name });
+  await new Promise(setImmediate);
+  assert.equal(review.disabled, true);
   release();
   await new Promise(setImmediate);
+  assert.equal(review.disabled, false);
+  review.click();
   assert.match(elements.get('config-changes-after').textContent, /Updated Fan/);
   fail = true;
   name.value = 'Not staged';
@@ -234,11 +247,29 @@ test('review excludes edits until staging succeeds and reports reversions', asyn
   await new Promise(setImmediate);
   release();
   await new Promise(setImmediate);
+  assert.equal(review.disabled, true);
   assert.equal(elements.get('config-changes-status').textContent, 'No pending changes.');
+});
+
+test('review ignores object key order after an edit is reverted', async () => {
+  const { elements } = await loadConfigEditor([{
+    platform: 'BroadlinkRM', hideLearnButton: true, hideScanFrequencyButton: true,
+    accessories: [{ host: '192.0.2.1', name: 'Fan', type: 'fan' }]
+  }]);
+  const host = elements.get('field-host');
+  host.value = '';
+  elements.get('accessory-settings').input({ target: host });
+  await new Promise(setImmediate);
+  assert.equal(elements.get('review-config-changes').disabled, false);
+  host.value = '192.0.2.1';
+  elements.get('accessory-settings').input({ target: host });
+  await new Promise(setImmediate);
+  assert.equal(elements.get('review-config-changes').disabled, true);
 });
 
 test('review includes automatically staged default accessories', async () => {
   const { elements } = await loadConfigEditor([{ platform: 'BroadlinkRM' }]);
+  assert.equal(elements.get('review-config-changes').disabled, false);
   elements.get('review-config-changes').click();
   assert.match(elements.get('config-changes-after').textContent, /"type": "learn-code"/);
 });
@@ -248,6 +279,10 @@ test('review reports an unavailable diff editor and shows masked JSON', async ()
     platform: 'BroadlinkRM', hideLearnButton: true, hideScanFrequencyButton: true,
     accessories: [{ name: 'Fan', type: 'fan', mqttPassword: 'secret-value' }]
   }], undefined, undefined, undefined, undefined, null);
+  const name = elements.get('field-name');
+  name.value = 'Updated Fan';
+  elements.get('accessory-settings').input({ target: name });
+  await new Promise(setImmediate);
   elements.get('review-config-changes').click();
   await new Promise(setImmediate);
   assert.equal(elements.get('config-changes-editor').hidden, true);
