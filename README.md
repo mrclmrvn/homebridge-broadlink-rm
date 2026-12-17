@@ -104,7 +104,8 @@ if your Homebridge configuration refers to the RM by IP.
 
 Use **Plugin Config** to
 open an accessory tab, then choose **Settings** or **Command Data** to edit
-its settings or IR/RF command JSON. Use **JSON Config**
+its settings or IR/RF command JSON. Each accessory initially opens on **Settings**
+and remembers its selected section until Plugin Config is closed. Use **JSON Config**
 for the full Broadlink RM platform configuration. Capture codes with learning
 accessories or the CLI.
 

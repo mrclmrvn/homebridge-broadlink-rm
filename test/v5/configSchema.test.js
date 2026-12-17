@@ -398,6 +398,7 @@ test('batch capture shows readiness and captured codes throughout the sequence',
   }]);
   const { elements } = harness;
   elements.get('accessory-tab-1').click();
+  elements.get('data-tab').click();
   const count = elements.get('learn-code-count');
   const start = elements.get('learn-ir-code');
   const learnedCode = elements.get('learned-code');
@@ -481,6 +482,7 @@ test('IR learning times out after 30 seconds without a code and queues runtime c
   }]);
   const { elements } = harness;
   elements.get('accessory-tab-1').click();
+  elements.get('data-tab').click();
   const start = elements.get('learn-ir-code');
   elements.get('learn-code-count').value = '2';
 
@@ -527,6 +529,7 @@ test('batch capture can be stopped immediately while keeping captured codes', as
     accessories: [{ name: 'Learn', type: 'learn-code' }]
   }]);
   const { elements } = harness;
+  elements.get('data-tab').click();
   const start = elements.get('learn-ir-code');
   const stop = elements.get('stop-learn-capture');
   elements.get('learn-code-count').value = '3';
@@ -576,6 +579,7 @@ test('captured codes use the themed read-only Monaco editor with numbered unwrap
     };
   });
   const { elements } = harness;
+  elements.get('data-tab').click();
   const start = elements.get('learn-ir-code');
   elements.get('learn-code-count').value = '2';
   await start.click();
@@ -615,6 +619,7 @@ test('batch capture defaults to two codes and rejects a count of one', async () 
     platform: 'BroadlinkRM',
     accessories: [{ name: 'Learn', type: 'learn-code' }]
   }]);
+  harness.elements.get('data-tab').click();
   const count = harness.elements.get('learn-code-count');
   const start = harness.elements.get('learn-ir-code');
   assert.equal(count.value, '2');
@@ -638,6 +643,7 @@ test('continuous capture keeps codes visible and STOP ends the batch early', asy
     accessories: [{ name: 'Learn', type: 'learn-code' }]
   }]);
   const { elements } = harness;
+  elements.get('data-tab').click();
   const count = elements.get('learn-code-count');
   const untilFinished = elements.get('learn-capture-until-finished');
   const start = elements.get('learn-ir-code');
@@ -700,8 +706,8 @@ test('Learn Code shows Batch Capture while RF learning tools keep the data tab h
   elements.get('accessory-tab-1').click();
   assert.equal(dataTab.hidden, false);
   assert.equal(dataTab.textContent, 'Batch Capture');
-  assert.equal(settingsPanel.hidden, true);
-  assert.equal(dataPanel.hidden, false);
+  assert.equal(settingsPanel.hidden, false);
+  assert.equal(dataPanel.hidden, true);
 
   for (const index of [2, 3]) {
     elements.get('accessory-tab-' + index).click();
@@ -713,6 +719,70 @@ test('Learn Code shows Batch Capture while RF learning tools keep the data tab h
   elements.get('accessory-tab-0').click();
   assert.equal(dataTab.hidden, false);
   assert.equal(dataTab.textContent, 'Command Data');
+});
+
+test('accessory sections are remembered independently for the current config session', async () => {
+  const config = [{
+    platform: 'BroadlinkRM', hideLearnButton: true, hideScanFrequencyButton: true,
+    accessories: [
+      { name: 'Switch', type: 'switch' },
+      { name: 'Learn Code Main', type: 'learn-code' },
+      { name: 'Learn Code 2', type: 'learn-ir' }
+    ]
+  }];
+  const { elements } = await loadConfigEditor(config);
+  const settings = elements.get('settings-tab');
+  const data = elements.get('data-tab');
+  const assertSection = (tab, label) => {
+    assert.equal(tab['aria-selected'], 'true');
+    assert.equal(elements.get('settings-panel').hidden, tab !== settings);
+    assert.equal(elements.get('data-panel').hidden, tab !== data);
+    if (label) assert.equal(data.textContent, label);
+  };
+
+  assertSection(settings);
+  data.click();
+  assertSection(data, 'Command Data');
+  elements.get('accessory-tab-1').click();
+  assertSection(settings, 'Batch Capture');
+  data.click();
+  elements.get('accessory-tab-2').click();
+  assertSection(settings, 'Batch Capture');
+  elements.get('accessory-tab-0').click();
+  assertSection(data, 'Command Data');
+  elements.get('accessory-tab-1').click();
+  assertSection(data, 'Batch Capture');
+  elements.get('accessory-tab-0').click();
+  elements.get('delete-accessory').click();
+  elements.get('confirm-accessory-action').click();
+  assertSection(data, 'Batch Capture');
+  settings.click();
+  elements.get('accessory-tab-2').click();
+  assertSection(settings);
+  elements.get('accessory-tab-1').click();
+  assertSection(settings);
+
+  const reopened = await loadConfigEditor(config);
+  assert.equal(reopened.elements.get('settings-tab')['aria-selected'], 'true');
+  reopened.elements.get('accessory-tab-1').click();
+  assert.equal(reopened.elements.get('settings-tab')['aria-selected'], 'true');
+});
+
+test('an unavailable accessory section falls back to Settings', async () => {
+  const { elements } = await loadConfigEditor([{
+    platform: 'BroadlinkRM', hideLearnButton: true, hideScanFrequencyButton: true,
+    accessories: [{ name: 'Learn Code Main', type: 'learn-code' }, { name: 'Switch', type: 'switch' }]
+  }]);
+  elements.get('data-tab').click();
+  const type = elements.get('field-type');
+  type.value = 'learn-rf';
+  elements.get('accessory-settings').input({ target: type });
+  assert.equal(elements.get('data-tab').hidden, true);
+  assert.equal(elements.get('settings-tab')['aria-selected'], 'true');
+  assert.equal(elements.get('data-panel').hidden, true);
+  elements.get('accessory-tab-1').click();
+  elements.get('accessory-tab-0').click();
+  assert.equal(elements.get('settings-tab')['aria-selected'], 'true');
 });
 
 test('Plugin Config initially opens Learn Code accessories on Settings', async () => {

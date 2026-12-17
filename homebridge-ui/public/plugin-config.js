@@ -88,6 +88,7 @@
   const newAccessories = new Set();
   const firstInstallAccessories = new Set();
   const editedNewAccessories = new Set();
+  const accessorySections = new WeakMap();
   let selectedAccessory = 0;
   const errors = new Map();
   let blocks;
@@ -1334,6 +1335,8 @@
   }
 
   const selectSection = bindTabs(sectionTabs, index => {
+    const accessory = accessories[selectedAccessory];
+    if (accessory) accessorySections.set(accessory, index);
     sections.forEach((section, position) => { section.hidden = position !== index; });
     if (!errors.has('data')) syncCommandData();
     if (index === 1) {
@@ -1351,7 +1354,7 @@
     selectedAccessory = index;
     form.setAttribute('aria-labelledby', tabs[index].id);
     renderAccessory();
-    selectSection(findSelectedBatchLearner() ? 1 : 0);
+    if (!selectSection(accessorySections.get(accessories[index]) ?? 0)) selectSection(0);
     return true;
   });
   selectSection(0);
