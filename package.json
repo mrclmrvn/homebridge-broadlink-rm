@@ -3,7 +3,7 @@
   "displayName": "Homebridge Broadlink RM",
   "version": "5.0.17",
   "description": "Modern Broadlink RM plugin for Homebridge with native RM4 support, zero native compilation dependencies, and TypeScript architecture",
-  "license": "ISC",
+  "license": "Apache-2.0",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": {
@@ -17,6 +17,7 @@
   },
   "keywords": [
     "homebridge-plugin",
+    "supports-hap",
     "broadlink",
     "rm pro",
     "rm mini",
