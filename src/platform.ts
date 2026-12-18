@@ -136,10 +136,15 @@ export class BroadlinkRMPlatform implements DynamicPlatformPlugin {
   }
 
   private async initDevicesAndAccessories(): Promise<void> {
-    // 1. Initialize statically declared hosts
-    if (this.config.hosts && Array.isArray(this.config.hosts)) {
-      await this.deviceManager.initHosts(this.config.hosts);
+    const configuredAccessories = Array.isArray(this.config.accessories) ? this.config.accessories : [];
+    const configuredHosts = Array.isArray(this.config.hosts) ? this.config.hosts : [];
+    if (configuredAccessories.length === 0 && configuredHosts.length === 0) {
+      this.log.info(`[${PLATFORM_NAME}] No accessories or hosts configured; remaining idle until setup is complete.`);
+      return;
     }
+
+    // 1. Initialize statically declared hosts
+    if (configuredHosts.length > 0) await this.deviceManager.initHosts(configuredHosts);
 
     // 2. Run UDP discovery if hosts are not configured or auto-discovery is enabled
     const disableDiscovery = this.config.disableDiscovery === true;
@@ -151,7 +156,6 @@ export class BroadlinkRMPlatform implements DynamicPlatformPlugin {
     if (!disableDiscovery) this.deviceManager.startRediscovery(this.config.rediscoveryInterval);
 
     // 3. Register and bind accessories from config
-    const configuredAccessories = Array.isArray(this.config.accessories) ? this.config.accessories : [];
     const hasLearningAccessory = configuredAccessories.some((accessory: any) =>
       ['learn-ir', 'learn-code'].includes(String(accessory?.type || '').toLowerCase()));
     const platformOptions = this.config as PlatformConfig & {

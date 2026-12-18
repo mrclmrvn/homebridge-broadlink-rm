@@ -118,6 +118,27 @@ test('platform respects disableDiscovery and interval zero even with configured 
   });
 });
 
+test('platform stays idle until accessories or hosts are configured', async t => {
+  const api = createHomebridgeAPI(), messages = [], registered = [];
+  const platform = new BroadlinkRMPlatform({ info(message) { messages.push(message); }, warn() {}, error() {}, debug() {} }, {
+    platform: 'BroadlinkRM',
+  }, api);
+  t.after(() => api.emit('shutdown'));
+  api.on('registerPlatformAccessories', accessories => registered.push(...accessories));
+  const initHosts = t.mock.method(platform.deviceManager, 'initHosts', async () => {});
+  const discover = t.mock.method(platform.deviceManager, 'discover', async () => {});
+  const rediscover = t.mock.method(platform.deviceManager, 'startRediscovery', () => {});
+
+  await platform.initDevicesAndAccessories();
+
+  assert.equal(initHosts.mock.callCount(), 0);
+  assert.equal(discover.mock.callCount(), 0);
+  assert.equal(rediscover.mock.callCount(), 0);
+  assert.equal(registered.length, 0);
+  assert.equal(platform.instances.size, 0);
+  assert.ok(messages.some(message => /remaining idle until setup is complete/.test(message)));
+});
+
 test('shutdown during startup discovery never registers accessories or starts a schedule', async t => {
   const api = createHomebridgeAPI(); let release;
   const platform = new BroadlinkRMPlatform({ info() {}, warn() {}, error() {}, debug() {} }, {
