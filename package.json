@@ -1,7 +1,7 @@
 {
   "name": "@mrclmrvn/homebridge-broadlink-rm",
   "displayName": "Homebridge Broadlink RM",
-  "version": "5.0.17",
+  "version": "5.0.18",
   "description": "Modern Broadlink RM plugin for Homebridge with native RM4 support, zero native compilation dependencies, and TypeScript architecture",
   "license": "Apache-2.0",
   "main": "dist/index.js",
