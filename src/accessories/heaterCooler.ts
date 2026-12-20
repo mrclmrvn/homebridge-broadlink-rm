@@ -17,6 +17,7 @@ export class HeaterCoolerAccessory extends TimedAccessory {
   private readonly min: number;
   private readonly max: number;
   private readonly interval: number;
+  private humidityFailing = false;
   private active = 0;
   private mode: number;
   private settings: Settings;
@@ -239,17 +240,17 @@ export class HeaterCoolerAccessory extends TimedAccessory {
   private async poll(): Promise<void> {
     try {
       // Start the humidity read first: SensorSource caches the in-flight native
-      // read, so both quantities share one device round trip.
+      // read, so both quantities share one device round trip. The outcome is
+      // captured rather than swallowed, so a failure can be surfaced below.
       const humidity = this.source.temperatureOnly
         ? undefined
-        : this.source.read('humidity').catch(() => undefined);
+        : this.source.read('humidity').then(
+          (value) => ({ value }),
+          (error: unknown) => ({ error }),
+        );
       const value = await this.source.read('temperature');
       if (!this.disposed) this.service.updateCharacteristic(this.platform.Characteristic.CurrentTemperature, value);
-      const humidityValue = await humidity;
-      if (!this.disposed && humidityValue !== undefined
-        && this.service.testCharacteristic(this.platform.Characteristic.CurrentRelativeHumidity)) {
-        this.service.updateCharacteristic(this.platform.Characteristic.CurrentRelativeHumidity, humidityValue);
-      }
+      const humidityValue = humidity ? this.reportHumidity(await humidity) : undefined;
       if (value !== 0) this.recordHistory({ temp: value, humidity: humidityValue });
     } catch (error) {
       if (!this.disposed) this.service.updateCharacteristic(this.platform.Characteristic.CurrentTemperature, error as Error);
@@ -258,6 +259,22 @@ export class HeaterCoolerAccessory extends TimedAccessory {
       await this.battery.update();
       if (this.interval > 0) this.schedule('temperature', this.interval * 1000, () => this.poll());
     }
+  }
+
+  /** Push a humidity result to HomeKit; a failure is surfaced rather than leaving the last value in place. */
+  private reportHumidity(result: { value: number } | { error: unknown }): number | undefined {
+    const C = this.platform.Characteristic;
+    const live = !this.disposed && this.service.testCharacteristic(C.CurrentRelativeHumidity);
+    if ('error' in result) {
+      const message = result.error instanceof Error ? result.error.message : String(result.error);
+      if (!this.humidityFailing) this.log.warn?.(`[${this.name}] humidity unavailable: ${message}`);
+      this.humidityFailing = true;
+      if (live) this.service.updateCharacteristic(C.CurrentRelativeHumidity, result.error instanceof Error ? result.error : new Error(message));
+      return undefined;
+    }
+    this.humidityFailing = false;
+    if (live) this.service.updateCharacteristic(C.CurrentRelativeHumidity, result.value);
+    return result.value;
   }
 
   public override dispose(): void {

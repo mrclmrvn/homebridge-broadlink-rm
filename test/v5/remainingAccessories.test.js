@@ -319,7 +319,7 @@ test('HeaterCooler still records temperature when humidity is unavailable', asyn
   delete f.readings.humidity;
   await f.clock.tick(0); await flush();
   assert.deepEqual(entries.map(({ time, ...rest }) => rest), [{ temp: 24 }]);
-  assert.equal(f.control('CurrentRelativeHumidity').value, undefined);
+  assert.ok(f.control('CurrentRelativeHumidity').value instanceof Error);
 });
 
 test('HeaterCooler omits humidity when only a temperature source exists', async t => {
@@ -330,5 +330,26 @@ test('HeaterCooler omits humidity when only a temperature source exists', async 
   const service = f.accessory.getService(f.S.HeaterCooler);
   assert.equal(service.testCharacteristic(f.C.CurrentRelativeHumidity), false);
   assert.deepEqual(entries.map(({ time, ...rest }) => rest), [{ temp: 22 }]);
+});
+
+test('HeaterCooler surfaces a failed humidity poll, keeps temperature history, and recovers', async t => {
+  const f = fixture(t, 'heater-cooler', { sensorPollInterval: 1, data: { cool: { on: 'on', off: 'off' } } });
+  const entries = [];
+  f.instance.historyService = { addEntry: entry => entries.push(entry) };
+  f.readings.humidity = 61;
+  await f.clock.tick(0); await flush();
+  assert.equal(f.control('CurrentRelativeHumidity').value, 61);
+
+  delete f.readings.humidity;
+  await f.clock.tick(1000); await flush();
+  assert.ok(f.control('CurrentRelativeHumidity').value instanceof Error, 'stale value must not remain');
+  assert.equal(entries.length, 2);
+  const { time, ...last } = entries.at(-1);
+  assert.deepEqual(last, { temp: 24 });
+
+  f.readings.humidity = 58;
+  await f.clock.tick(1000); await flush();
+  assert.equal(f.control('CurrentRelativeHumidity').value, 58);
+  assert.equal(entries.at(-1).humidity, 58);
 });
 
