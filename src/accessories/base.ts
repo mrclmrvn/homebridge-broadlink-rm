@@ -49,7 +49,7 @@ export abstract class BaseAccessory {
   public dispose(): void { this.commandShutdown.abort(); }
 
   /** Enable the legacy Eve history service for accessories with measurements. */
-  protected setupHistory(): void {
+  protected setupHistory(options: { disableRepeatLastData?: boolean } = {}): void {
     if (this.config.noHistory === true) return;
     // Fakegato defines custom HAP classes at initialization. Homebridge's API
     // provides these at runtime; lightweight accessory fixtures may omit them.
@@ -60,7 +60,7 @@ export abstract class BaseAccessory {
     const HistoryService = fakegatoHistory(this.platform.api as any) as any;
     // Preserve the legacy filename convention so existing history files are reused.
     const filename = `RMPro_${this.name.replace(' ', '-')}_persist.json`;
-    const historyService = new HistoryService('room', this.accessory, { storage: 'fs', filename });
+    const historyService = new HistoryService('room', this.accessory, { storage: 'fs', filename, ...options });
     historyService.log = this.log;
     this.historyService = historyService;
   }
