@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Record heater-cooler humidity in history and expose it on the service.
 - Add GitHub Sponsors configuration and use a custom PayPal funding URL.
 
 ## [5.0.18] — 2026-12-19
