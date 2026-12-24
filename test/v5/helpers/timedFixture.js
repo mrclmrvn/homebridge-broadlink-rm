@@ -58,6 +58,7 @@ function fixture(t, type, options = {}) {
         updateCharacteristic(key, value) { this.getCharacteristic(key).value = value; return this; },
         setCharacteristic(key, value) { return this.updateCharacteristic(key, value); },
         testCharacteristic(key) { return controls.has(key); },
+        addOptionalCharacteristic() { return this; },
         removeCharacteristic(characteristic) {
           for (const [key, value] of controls) if (value === characteristic) controls.delete(key);
         },

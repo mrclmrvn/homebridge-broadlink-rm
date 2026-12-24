@@ -6,6 +6,8 @@ import { BatteryStatus } from './battery';
 import { compileCommands } from '../helpers/commands';
 import { stateEnum, stateNumber } from '../helpers/state';
 
+type Outcome = { value: number } | { error: unknown };
+const settle = (read: Promise<number>): Promise<Outcome> => read.then((value) => ({ value }), (error: unknown) => ({ error }));
 type Settings = { heat: number; cool: number; speed: number; swing: number };
 
 /** Native HeaterCooler service for the legacy data.heat/data.cool configuration. */
@@ -17,13 +19,17 @@ export class HeaterCoolerAccessory extends TimedAccessory {
   private readonly min: number;
   private readonly max: number;
   private readonly interval: number;
+  private humidityFailing = false;
   private active = 0;
   private mode: number;
   private settings: Settings;
 
   constructor(platform: BroadlinkRMPlatform, accessory: PlatformAccessory) {
     super(platform, accessory);
-    this.setupHistory();
+    // Without this fakegato repeats the previous average's fields into any entry that lacks them,
+    // so an outage would be recorded as stale humidity (or a stale temperature).
+    this.setupHistory({ disableRepeatLastData: true });
+
     const C = platform.Characteristic;
     const data = this.config.data || {};
     this.modes = ['heat', 'cool'].flatMap(key => data[key] && typeof data[key] === 'object' && !Array.isArray(data[key])
@@ -80,6 +86,12 @@ export class HeaterCoolerAccessory extends TimedAccessory {
       }));
     this.service.getCharacteristic(C.CurrentTemperature).setProps({ minValue: -270, maxValue: 100, minStep: 0.1 })
       .onGet(() => this.readSensor(this.source, 'temperature'));
+    // Restore the v4 readout: humidity on the HeaterCooler service itself,
+    // rather than only through the legacy secondary HumiditySensor service.
+    if (!this.source.temperatureOnly) {
+      this.service.addOptionalCharacteristic(C.CurrentRelativeHumidity);
+      this.service.getCharacteristic(C.CurrentRelativeHumidity).onGet(() => this.readSensor(this.source, 'humidity'));
+    }
     this.service.getCharacteristic(C.CoolingThresholdTemperature).updateValue(this.settings.cool).setProps({ minValue: this.min, maxValue: this.max, minStep: this.config.tempStepSize ?? 1 })
       .onGet(() => this.settings.cool).onSet(value => this.serialize(() => this.change({ cool: this.temperature(Number(value)) })));
     this.service.getCharacteristic(C.HeatingThresholdTemperature).updateValue(this.settings.heat).setProps({ minValue: this.min, maxValue: this.max, minStep: this.config.tempStepSize ?? 1 })
@@ -232,9 +244,15 @@ export class HeaterCoolerAccessory extends TimedAccessory {
 
   private async poll(): Promise<void> {
     try {
-      const value = await this.source.read('temperature');
-      if (!this.disposed) this.service.updateCharacteristic(this.platform.Characteristic.CurrentTemperature, value);
-      if (value !== 0) this.recordHistory({ temp: value });
+      // Start both reads together: SensorSource caches the in-flight native read, so they
+      // share one device round trip. Each outcome is captured so one failure cannot hide the other.
+      const temperature = settle(this.source.read('temperature'));
+      const humidity = this.source.temperatureOnly ? undefined : settle(this.source.read('humidity'));
+      const temp = await temperature;
+      const humidityValue = humidity ? this.reportHumidity(await humidity) : undefined;
+      if ('error' in temp) throw temp.error;
+      if (!this.disposed) this.service.updateCharacteristic(this.platform.Characteristic.CurrentTemperature, temp.value);
+      if (temp.value !== 0) this.recordHistory({ temp: temp.value, humidity: humidityValue });
     } catch (error) {
       if (!this.disposed) this.service.updateCharacteristic(this.platform.Characteristic.CurrentTemperature, error as Error);
       throw error;
@@ -242,6 +260,25 @@ export class HeaterCoolerAccessory extends TimedAccessory {
       await this.battery.update();
       if (this.interval > 0) this.schedule('temperature', this.interval * 1000, () => this.poll());
     }
+  }
+
+  /**
+   * Record a humidity result on the characteristic. HAP never pushes an error to subscribers and keeps the
+   * last value, so a failure shows up as a status on the characteristic (reads fail through onGet) and a
+   * single log line per failure streak; the next success replaces it.
+   */
+  private reportHumidity(result: Outcome): number | undefined {    const C = this.platform.Characteristic;
+    const live = !this.disposed && this.service.testCharacteristic(C.CurrentRelativeHumidity);
+    if ('error' in result) {
+      const message = result.error instanceof Error ? result.error.message : String(result.error);
+      if (!this.humidityFailing) this.log.warn?.(`[${this.name}] humidity unavailable: ${message}`);
+      this.humidityFailing = true;
+      if (live) this.service.updateCharacteristic(C.CurrentRelativeHumidity, result.error instanceof Error ? result.error : new Error(message));
+      return undefined;
+    }
+    this.humidityFailing = false;
+    if (live) this.service.updateCharacteristic(C.CurrentRelativeHumidity, result.value);
+    return result.value;
   }
 
   public override dispose(): void {
