@@ -104,3 +104,18 @@ test('a device-wide failure surfaces humidity as well as temperature', async t =
   assert.equal(r.temperature.statusCode, -70402);
   assert.ok(r.warnings.some(message => /humidity unavailable/.test(message)));
 });
+
+test('heater-cooler removes the stale HumiditySensor service and keeps live humidity', t => {
+  const name = 'AC stale humidity';
+  const accessory = new hap.Accessory(name, hap.uuid.generate(name));
+  accessory.addService(hap.Service.HumiditySensor, name);
+  accessory.context = { config: { name, type: 'heater-cooler', sensorPollInterval: 0, data: { cool: { on: 'on', off: 'off' } } } };
+  const platform = { api, Service: hap.Service, Characteristic: hap.Characteristic,
+    log: { debug() {}, info() {}, warn() {}, error() {} },
+    updateAccessoryContext() {}, deviceManager: { getDevice: () => undefined } };
+  const instance = createAccessoryInstance(platform, accessory);
+  t.after(() => instance.dispose());
+  assert.equal(accessory.getService(hap.Service.HumiditySensor), undefined);
+  const service = accessory.getService(hap.Service.HeaterCooler);
+  assert.equal(service.testCharacteristic(hap.Characteristic.CurrentRelativeHumidity), true);
+});

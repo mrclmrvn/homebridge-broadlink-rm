@@ -71,9 +71,12 @@ export class HeaterCoolerAccessory extends TimedAccessory {
     this.interval = this.seconds(this.config.temperatureUpdateFrequency ?? this.config.sensorPollInterval, 10);
     this.service = accessory.getService(platform.Service.HeaterCooler)
       || accessory.addService(platform.Service.HeaterCooler, this.name);
-    // Remove the erroneous Thermostat service created by the earlier v5 alias.
+    // Remove the erroneous Thermostat (and humidity) service created by the earlier v5 alias.
     const thermostat = accessory.getService(platform.Service.Thermostat);
     if (thermostat) accessory.removeService(thermostat);
+    const staleHumidity = accessory.getService(platform.Service.HumiditySensor);
+    if (staleHumidity) accessory.removeService(staleHumidity);
+
     this.service.getCharacteristic(C.Active).onGet(() => this.active)
       .onSet(value => this.serialize(() => this.setActive(Number(value))));
     this.service.getCharacteristic(C.CurrentHeaterCoolerState).onGet(() => this.currentState());
