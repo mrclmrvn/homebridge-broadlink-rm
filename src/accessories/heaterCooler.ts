@@ -71,7 +71,7 @@ export class HeaterCoolerAccessory extends TimedAccessory {
     this.interval = this.seconds(this.config.temperatureUpdateFrequency ?? this.config.sensorPollInterval, 10);
     this.service = accessory.getService(platform.Service.HeaterCooler)
       || accessory.addService(platform.Service.HeaterCooler, this.name);
-    // Remove the erroneous Thermostat (and humidity) service created by the earlier v5 alias.
+    // Remove the Thermostat from the earlier v5 alias, and the v4 HumiditySensor that v5 never updates.
     const thermostat = accessory.getService(platform.Service.Thermostat);
     if (thermostat) accessory.removeService(thermostat);
     const staleHumidity = accessory.getService(platform.Service.HumiditySensor);
