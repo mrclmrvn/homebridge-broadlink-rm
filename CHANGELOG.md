@@ -4,6 +4,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.0.20] — 2026-12-28
+
+### Changed
+
+- Remove the stale HeaterCooler humidity service while keeping live humidity on
+  the HeaterCooler service, by [@malwcal](https://github.com/malwcal) in
+  [#56](https://github.com/mrclmrvn/homebridge-broadlink-rm/pull/56).
+- Document the Apple Home temperature range cache workaround, by
+  [@malwcal](https://github.com/malwcal) in
+  [#57](https://github.com/mrclmrvn/homebridge-broadlink-rm/pull/57).
+
 ## [5.0.19] — 2026-12-24
 
 ### Changed
