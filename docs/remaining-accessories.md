@@ -215,6 +215,11 @@ There is no synthetic fallback reading. Current heating/cooling state is inferre
 from the selected active mode; no thermostat regulation or compressor feedback
 is implemented.
 
+Apple Home may keep the original temperature range after you change
+`minTemperature` or `maxTemperature`, even after restarting. If so, change the
+accessory's `name` so it is added as a new accessory. You will need to set up its
+room, scenes and automations again, and its saved settings are reset.
+
 Temperature entries may nest `rotationSpeedXX` and `swingOn`/`swingOff` codes,
 matching the legacy hierarchy. Speed selects the nearest code and reports that
 selected speed. `swingToggle` with `swingDnd` supports toggle-based remotes:
