@@ -119,25 +119,6 @@ and configure `data.on`. Otherwise v5 uses its selected mode/temperature code
 when leaving Off. State persistence restores accepted settings without replaying
 startup IR; live measurements always come from current sensor sources.
 
-### AC operating modes and Apple Home compatibility
-
-The operating-state pairs describe the commands the AC can execute:
-
-| Configuration | Operating states |
-| --- | --- |
-| `"coolOnly": true` | Cool ↔ Off |
-| `"heatOnly": true` | Heat ↔ Off |
-
-Set only one of these flags. Returning from Off uses the remembered temperature,
-or the configured startup default when no saved target exists. Keep
-`turnOnWhenOff: true` and `data.on` if the appliance needs an explicit power-on
-code before its temperature command.
-
-With `coolOnly: true`, the Thermostat advertises only Off and Cool. Older
-releases accepted Heat as a Cool alias for some Apple Home tile writes.
-Clients that still send Heat will have that request rejected. If tapping
-the tile opens details, select Off or Cool in the detail screen.
-
 Additional guides and sample configuration are available in this repository and
 ship inside the installed package.
 
