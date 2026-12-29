@@ -13,6 +13,7 @@ import { selectTemperatureCode } from '../helpers/thermostatCodes';
 type FanMode = 'heat' | 'cool' | 'auto';
 type FanTemperatureCodes = { auto?: unknown; speeds: { speed: number; code: unknown }[] };
 type FanSpeedCodes = Map<FanMode, Map<number, FanTemperatureCodes>>;
+const fanSpeedSettleMs = 500;
 
 function readFanSpeedCodes(
   value: unknown,
@@ -336,7 +337,7 @@ export class AirConditionerAccessory extends TimedAccessory {
       const rotationSpeed = service.getCharacteristic(C.RotationSpeed)
         .setProps({ minValue: this.fanSpeedValues[0], maxValue: this.fanSpeedValues[this.fanSpeedValues.length - 1], minStep: this.fanStepSize })
         .onGet(() => this.fanSpeed)
-        .onSet(value => this.serialize(() => this.setFanSpeed(value)));
+        .onSet(value => this.scheduleFanSpeed(value));
       this.log.info?.(`[${this.name}] Fan controls advertise ${rotationSpeed.props.minValue}-${rotationSpeed.props.maxValue}% `
         + `in ${rotationSpeed.props.minStep}% steps; Auto ${this.hasAutoFanState ? 'available' : 'unavailable'}.`);
     } else if (service.testCharacteristic(C.RotationSpeed)) {
@@ -346,14 +347,14 @@ export class AirConditionerAccessory extends TimedAccessory {
       service.getCharacteristic(C.TargetFanState)
         .setProps({ validValues: [C.TargetFanState.MANUAL, C.TargetFanState.AUTO] })
         .onGet(() => this.targetFanState)
-        .onSet(value => this.serialize(() => this.setTargetFanState(value)));
+        .onSet(value => this.requestTargetFanState(value));
       const autoFanService = this.accessory.getServiceById(this.platform.Service.Switch, 'fan-auto')
         || this.accessory.addService(this.platform.Service.Switch, `${this.name} Fan Auto`, 'fan-auto');
       this.service.addLinkedService(autoFanService);
       this.autoFanService = autoFanService;
       autoFanService.getCharacteristic(C.On).onGet(() => this.targetFanState === C.TargetFanState.AUTO)
-        .onSet(value => this.serialize(() => this.setTargetFanState(Number(value)
-          ? C.TargetFanState.AUTO : C.TargetFanState.MANUAL)));
+        .onSet(value => this.requestTargetFanState(Number(value)
+          ? C.TargetFanState.AUTO : C.TargetFanState.MANUAL));
     } else if (service.testCharacteristic(C.TargetFanState)) {
       service.removeCharacteristic(service.getCharacteristic(C.TargetFanState));
       const autoFanService = this.accessory.getServiceById(this.platform.Service.Switch, 'fan-auto');
@@ -528,13 +529,33 @@ export class AirConditionerAccessory extends TimedAccessory {
     return state === 1 ? 'heat' : state === 3 ? 'auto' : 'cool';
   }
 
-  private async setFanSpeed(value: CharacteristicValue): Promise<void> {
+  private scheduleFanSpeed(value: CharacteristicValue): void {
     const requested = Number(value);
     const min = this.fanSpeedValues[0];
     const max = this.fanSpeedValues[this.fanSpeedValues.length - 1];
     if (!Number.isFinite(requested) || requested < min || requested > max) {
       throw new Error(`AC fan speed must be between ${min} and ${max}`);
     }
+    this.schedule('fan-speed', fanSpeedSettleMs, async () => {
+      try { await this.setFanSpeed(requested); }
+      finally { this.publishFanControls(); }
+    });
+  }
+
+  private requestTargetFanState(value: CharacteristicValue): Promise<void> {
+    const target = Number(value);
+    const C = this.platform.Characteristic;
+    if (![C.TargetFanState.MANUAL, C.TargetFanState.AUTO].includes(target)) {
+      return this.serialize(() => this.setTargetFanState(value));
+    }
+    this.cancelTimer('fan-speed');
+    return this.serialize(async () => {
+      try { await this.setTargetFanState(value); }
+      finally { this.publishFanControls(); }
+    });
+  }
+
+  private async setFanSpeed(requested: number): Promise<void> {
     const command = this.selectFanCommand(this.activeFanMode(), this.targetTemperature,
       this.platform.Characteristic.TargetFanState.MANUAL, requested);
     if (command.speed === this.fanSpeed

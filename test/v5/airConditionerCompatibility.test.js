@@ -27,6 +27,7 @@ test('air-conditioner fan speed selects full-state codes for mode, temperature a
   await f.set('TargetHeatingCoolingState', 2);
   assert.deepEqual(f.sent, ['cool16-100']);
   await fan.getCharacteristic(f.C.RotationSpeed).set(41);
+  await f.clock.tick(500);
   assert.deepEqual(f.sent, ['cool16-100', 'cool16-40']);
   assert.equal(fan.getCharacteristic(f.C.RotationSpeed).get(), 40);
   await f.set('TargetTemperature', 17);
@@ -48,6 +49,7 @@ test('air-conditioner fan speed selects full-state codes for mode, temperature a
   assert.equal(fan.getCharacteristic(f.C.Active).get(), f.C.Active.ACTIVE);
   assert.equal(f.sent.at(-1), 'cool17-40');
   await fan.getCharacteristic(f.C.RotationSpeed).set(80);
+  await f.clock.tick(500);
   assert.equal(f.sent.at(-1), 'cool17-80');
   assert.equal(f.accessory.context.broadlinkRMState.targetRotationSpeed, 80);
   assert.equal(f.accessory.context.broadlinkRMState.targetFanState, f.C.TargetFanState.MANUAL);
@@ -79,6 +81,7 @@ test('air-conditioner fan speed and mode restore without sending commands at sta
   await f.set('TargetHeatingCoolingState', 2);
   const fan = f.accessory.getService(f.S.Fanv2);
   await fan.getCharacteristic(f.C.RotationSpeed).set(60);
+  await f.clock.tick(500);
   await fan.getCharacteristic(f.C.TargetFanState).set(f.C.TargetFanState.AUTO);
   await f.set('TargetHeatingCoolingState', 0);
   const sentBeforeRestart = [...f.sent];
@@ -94,6 +97,83 @@ test('air-conditioner fan speed and mode restore without sending commands at sta
   assert.equal(restoredFan.getCharacteristic(f.C.RotationSpeed).get(), 60);
   assert.equal(restoredFan.getCharacteristic(f.C.TargetFanState).get(), f.C.TargetFanState.AUTO);
   assert.deepEqual(f.sent, sentBeforeRestart);
+});
+
+test('air-conditioner fan slider applies only the latest settled speed', async t => {
+  const f = fixture(t, 'air-conditioner', {
+    sensorPollInterval: 0, coolOnly: true, defaultCoolTemperature: 16,
+    defaultRotationSpeed: 20,
+    data: { off: 'off' },
+    fanSpeedCodes: { cool: { 16: { auto: 'auto16', 20: 'speed20', 40: 'speed40', 60: 'speed60', 80: 'speed80' } } },
+  });
+  const fan = f.accessory.getService(f.S.Fanv2);
+  const speed = fan.getCharacteristic(f.C.RotationSpeed);
+  await f.set('TargetHeatingCoolingState', 2);
+  await speed.set(40);
+  await f.clock.tick(300);
+  await speed.set(60);
+  await f.clock.tick(300);
+  await speed.set(79);
+  await f.clock.tick(499);
+  assert.deepEqual(f.sent, ['speed20']);
+  await f.clock.tick(1);
+  assert.deepEqual(f.sent, ['speed20', 'speed80']);
+  assert.equal(speed.get(), 80);
+  assert.equal(f.accessory.context.broadlinkRMState.targetRotationSpeed, 80);
+
+  await speed.set(40);
+  await fan.getCharacteristic(f.C.TargetFanState).set(f.C.TargetFanState.AUTO);
+  await f.clock.tick(500);
+  assert.deepEqual(f.sent, ['speed20', 'speed80', 'auto16']);
+  assert.equal(fan.getCharacteristic(f.C.TargetFanState).get(), f.C.TargetFanState.AUTO);
+
+  await f.set('TargetHeatingCoolingState', 0);
+  await speed.set(60);
+  await f.clock.tick(500);
+  assert.equal(f.sent.at(-1), 'off');
+  await f.set('TargetHeatingCoolingState', 2);
+  assert.equal(f.sent.at(-1), 'speed60');
+});
+
+test('air-conditioner fan slider reports invalid values and delayed transmission failures', async t => {
+  const f = fixture(t, 'air-conditioner', {
+    sensorPollInterval: 0, coolOnly: true, defaultCoolTemperature: 16, defaultRotationSpeed: 20,
+    data: { off: 'off' }, fanSpeedCodes: { cool: { 16: { 20: 'speed20', 80: 'speed80' } } },
+  });
+  const speed = f.accessory.getService(f.S.Fanv2).getCharacteristic(f.C.RotationSpeed);
+  await f.set('TargetHeatingCoolingState', 2);
+  assert.throws(() => speed.set(101), /between 20 and 80/);
+  f.device.sendData = async () => { throw new Error('device offline'); };
+  await speed.set(80);
+  await f.clock.tick(500);
+  assert.equal(speed.get(), 20);
+  assert.equal(speed.value, 20);
+  assert.ok(f.errors.some(message => message.includes('fan-speed: device offline')));
+});
+
+test('real HomeKit fan speed writes settle before transmitting', async t => {
+  const hap = require('./helpers/homebridgeRuntime').hap;
+  const accessory = new hap.Accessory('AC', hap.uuid.generate('ac-fan-slider'));
+  accessory.context = { config: { name: 'AC', type: 'air-conditioner', coolOnly: true,
+    sensorPollInterval: 0, noHumidity: true, defaultCoolTemperature: 16, defaultRotationSpeed: 20,
+    fanStepSize: 20, data: { off: 'off' },
+    fanSpeedCodes: { cool: { 16: { 20: 'speed20', 40: 'speed40', 60: 'speed60', 80: 'speed80' } } } } };
+  const sent = [];
+  const platform = { Service: hap.Service, Characteristic: hap.Characteristic,
+    log: { info() {}, debug() {}, warn() {}, error() {} }, updateAccessoryContext() {},
+    deviceManager: { getDevice: () => ({ async sendData(code) { sent.push(code); } }) } };
+  const controller = createAccessoryInstance(platform, accessory);
+  t.after(() => controller.dispose());
+  const mode = accessory.getService(hap.Service.Thermostat).getCharacteristic(hap.Characteristic.TargetHeatingCoolingState);
+  const speed = accessory.getService(hap.Service.Fanv2).getCharacteristic(hap.Characteristic.RotationSpeed);
+  await mode.handleSetRequest(2, {});
+  await speed.handleSetRequest(40, {});
+  await speed.handleSetRequest(60, {});
+  await speed.handleSetRequest(80, {});
+  assert.deepEqual(sent, ['speed20']);
+  await new Promise(resolve => setTimeout(resolve, 600));
+  assert.deepEqual(sent, ['speed20', 'speed80']);
+  assert.equal(await speed.handleGetRequest(), 80);
 });
 
 test('cool-only Thermostat rejects client Heat writes and resumes Cool at the remembered temperature', async t => {

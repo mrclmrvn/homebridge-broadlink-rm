@@ -46,6 +46,10 @@ The linked fan's Active state follows the thermostat and can also turn the AC
 on or off. Fan speed is limited to the configured percentages, so it cannot be
 set to zero. When Auto fan codes are configured, an `Auto` switch is also
 linked to the AC for Home apps that do not show Fanv2's Auto/Manual setting.
+Speed changes are sent after 500 ms without another slider update, avoiding
+commands for intermediate steps during a continuous drag. HomeKit does not
+provide a finger-release event, so a longer pause during a drag can still send
+an intermediate speed. Transmission failures are logged.
 
 ```json
 {
